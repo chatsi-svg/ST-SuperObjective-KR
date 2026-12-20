@@ -1032,7 +1032,6 @@ async function checkTaskCompleted() {
     if (taskResponse.includes('true')) {
         console.info(`Character determined task '${currentTask.description}' is completed.`);
         currentTask.completeTask();
-        toastr.success(`시나리오 "${currentTask.description}" 완료!`, '시나리오 완료');
         return String(true);
     } else if (!(taskResponse.includes('false'))) {
         console.warn(`checkTaskCompleted response did not contain true or false. taskResponse: ${taskResponse}`);
@@ -1344,9 +1343,11 @@ class ObjectiveTask {
         const nextTask = getNextIncompleteTaskRecurse(taskTree);
         if (nextTask) {
             setCurrentTask(nextTask.id);
+            toastr.success(`다음 시나리오로 넘어갑니다 → "${nextTask.description}"`, '시나리오 완료');
         } else {
             // If no next task, keep the completed task highlighted
             setCurrentTask(taskId);
+            toastr.success('모든 시나리오를 달성했습니다!', '목표 달성');
         }
 
         updateUiTaskList();
@@ -4090,11 +4091,9 @@ jQuery(async () => {
                     if (currentTask.duration > 0 && currentTask.elapsedMessages < currentTask.duration) {
                         toastr.warning(`완료 태그가 감지되었으나 최소 턴 수(${currentTask.elapsedMessages}/${currentTask.duration}) 미달로 보류되었습니다.`, '최소 턴 수 미달');
                     } else {
-                        const completedDesc = currentTask.description;
                         currentTask.completeTask();
                         checkCounter = Number($('#objective-check-frequency').val()) || 0;
                         $('#objective-counter').text(checkCounter);
-                        toastr.success(`롤플 태그 감지로 시나리오 "${completedDesc}" 완료!`, '시나리오 완료');
                         lastMessageWasSwipe = false;
                         return;
                     }
