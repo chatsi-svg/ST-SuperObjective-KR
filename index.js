@@ -124,12 +124,85 @@ function substituteParamsPrompts(content, substituteGlobal) {
     return result;
 }
 
+function getRecentChatContextText(maxMessages = 8) {
+    const chat = getContext()?.chat;
+    if (!Array.isArray(chat) || chat.length === 0) return '';
+    return chat
+        .slice(-maxMessages)
+        .filter(m => m && !m.is_system && m.mes)
+        .map(m => `${m.name || (m.is_user ? 'User' : 'Character')}: ${m.mes}`)
+        .join('\n');
+}
+
+async function callModelWithProfileOrDefault(prompt, mode = 'gen') {
+    const profileId = mode === 'check'
+        ? (extension_settings.objective?.checkProfileId || '')
+        : (extension_settings.objective?.genProfileId || '');
+
+    // Gemini API 직접 연결 (완료 체크 전용)
+    if (mode === 'check' && profileId === '__gemini_direct__') {
+        const apiKey = (extension_settings.objective?.geminiApiKey || '').trim();
+        const model = (extension_settings.objective?.geminiModel || 'gemini-2.5-flash').trim() || 'gemini-2.5-flash';
+        if (!apiKey) {
+            toastr.warning('Gemini API 키가 비어 있어 현재 메인 모델로 판정합니다.');
+            return await generateQuietPrompt(prompt, false, false);
+        }
+
+        const recentChat = getRecentChatContextText(8);
+        const fullPrompt = recentChat
+            ? `Recent conversation:\n${recentChat}\n\n${prompt}`
+            : prompt;
+
+        try {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contents: [{ parts: [{ text: fullPrompt }] }],
+                    generationConfig: { temperature: 0, maxOutputTokens: 32 },
+                }),
+            });
+            if (!res.ok) {
+                throw new Error(`HTTP ${res.status}`);
+            }
+            const data = await res.json();
+            return data?.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
+        } catch (err) {
+            console.error('Gemini direct check error:', err);
+            toastr.warning(`Gemini 직접 호출 실패(${err.message}), 메인 모델로 대체합니다.`);
+            return await generateQuietPrompt(prompt, false, false);
+        }
+    }
+
+    // 실리태번 연결 프로필(Connection Profile) 사용
+    if (profileId) {
+        const cm = getContext()?.ConnectionManagerRequestService;
+        if (cm && typeof cm.sendRequest === 'function') {
+            try {
+                const recentChat = mode === 'check' ? getRecentChatContextText(8) : '';
+                const content = recentChat ? `Recent conversation:\n${recentChat}\n\n${prompt}` : prompt;
+                const maxTokens = mode === 'check' ? 32 : 1024;
+                const result = await cm.sendRequest(profileId, [{ role: 'user', content }], maxTokens);
+                return typeof result === 'string' ? result : (result?.content ?? '');
+            } catch (err) {
+                console.error('ConnectionManagerRequestService error:', err);
+                toastr.warning('선택한 연결 프로필 호출에 실패하여 메인 모델로 대체합니다.');
+            }
+        } else {
+            toastr.warning('현재 실리태번 버전에서 연결 프로필 직접 호출을 지원하지 않아 메인 모델로 진행합니다.');
+        }
+    }
+
+    return await generateQuietPrompt(prompt, false, false);
+}
+
 // Call Quiet Generate to create task list using character context, then convert to tasks. Should not be called much.
 async function generateTasks() {
     const prompt = substituteParamsPrompts(objectivePrompts.createTask, false);
     console.log('Generating tasks for objective with prompt');
     toastr.info('목표에 맞는 시나리오를 생성하고 있습니다...', '잠시만 기다려주세요');
-    const taskResponse = await generateQuietPrompt(prompt, false, false);
+    const taskResponse = await callModelWithProfileOrDefault(prompt, 'gen');
 
     // Clear all existing objective tasks when generating
     currentObjective.children = [];
@@ -183,7 +256,7 @@ async function generateAdditionalTasks() {
     console.log('Generating additional tasks for objective');
     toastr.info('추가 시나리오를 생성하고 있습니다...', '잠시만 기다려주세요');
 
-    const taskResponse = await generateQuietPrompt(additionalPrompt, false, false);
+    const taskResponse = await callModelWithProfileOrDefault(additionalPrompt, 'gen');
     const initialTaskCount = currentObjective.children.length;
     const numberedListPattern = /^\d+\./;
 
@@ -288,7 +361,7 @@ async function checkTaskCompleted() {
             const prompt = substituteParamsPrompts(objectivePrompts.checkTaskCompleted, false);
 
             // Run a quiet check to see if the task would be completed
-            const taskResponse = (await generateQuietPrompt(prompt, false, false)).toLowerCase();
+            const taskResponse = (await callModelWithProfileOrDefault(prompt, 'check')).toLowerCase();
 
             // Clear the initial toast
             toastr.clear(toast);
@@ -314,7 +387,7 @@ async function checkTaskCompleted() {
     // At this point either there's no duration requirement or the requirement has been met
     // Generate the prompt and get response
     const prompt = substituteParamsPrompts(objectivePrompts.checkTaskCompleted, false);
-    const taskResponse = (await generateQuietPrompt(prompt, false, false)).toLowerCase();
+    const taskResponse = (await callModelWithProfileOrDefault(prompt, 'check')).toLowerCase();
 
     // Clear the "checking" toast
     toastr.clear(toast);
@@ -1843,6 +1916,7 @@ function loadSettings() {
     }
     $('#kobj-show-chatbar-icon').prop('checked', extension_settings.objective.showChatbarIcon);
     updateChatbarIconVisibility();
+    populateConnectionProfiles();
     // Set the task show/hide state from settings
     if (chat_metadata.objective.hideTasks) {
         $('#objective-tasks').hide();
@@ -1922,6 +1996,36 @@ function updateChatbarIconVisibility() {
     $('#kobj-chatbar-btn').toggle(show);
 }
 
+function populateConnectionProfiles() {
+    const profiles = extension_settings.connectionManager?.profiles || [];
+    const genSelect = $('#kobj-gen-profile');
+    const checkSelect = $('#kobj-check-profile');
+    if (genSelect.length === 0 || checkSelect.length === 0) return;
+
+    const savedGen = extension_settings.objective?.genProfileId || '';
+    const savedCheck = extension_settings.objective?.checkProfileId || '';
+
+    genSelect.empty().append('<option value="">현재 메인(롤플) 모델 사용</option>');
+    checkSelect.empty()
+        .append('<option value="">현재 메인(롤플) 모델 사용</option>')
+        .append('<option value="__gemini_direct__">Gemini API 직접 연결 (API 키 사용)</option>');
+
+    for (const p of profiles) {
+        const id = p.id || p.name;
+        const label = p.name || p.id;
+        if (!id) continue;
+        genSelect.append($('<option>', { value: id, text: label }));
+        checkSelect.append($('<option>', { value: id, text: label }));
+    }
+
+    genSelect.val(savedGen);
+    checkSelect.val(savedCheck);
+
+    $('#kobj-gemini-key').val(extension_settings.objective?.geminiApiKey || '');
+    $('#kobj-gemini-model').val(extension_settings.objective?.geminiModel || 'gemini-2.5-flash');
+    $('#kobj-gemini-box').toggle(savedCheck === '__gemini_direct__');
+}
+
 function onShowChatbarIconInput() {
     extension_settings.objective.showChatbarIcon = $('#kobj-show-chatbar-icon').prop('checked');
     updateChatbarIconVisibility();
@@ -1946,6 +2050,7 @@ function toggleSettingsView(forceSettings = null) {
 
     const showSettings = forceSettings !== null ? forceSettings : !settingsView.is(':visible');
     if (showSettings) {
+        populateConnectionProfiles();
         mainView.hide();
         settingsView.show();
         toggleBtn.addClass('is-active');
@@ -2971,6 +3076,24 @@ jQuery(async () => {
     $(document).on('click', '#kobj-settings-toggle', () => toggleSettingsView());
     $(document).on('click', '#kobj-manual-check-btn', checkTaskCompleted);
     $(document).on('change', '#kobj-show-chatbar-icon', onShowChatbarIconInput);
+    $(document).on('change', '#kobj-gen-profile', function () {
+        extension_settings.objective.genProfileId = String($(this).val() || '');
+        saveSettingsDebounced();
+    });
+    $(document).on('change', '#kobj-check-profile', function () {
+        const val = String($(this).val() || '');
+        extension_settings.objective.checkProfileId = val;
+        $('#kobj-gemini-box').toggle(val === '__gemini_direct__');
+        saveSettingsDebounced();
+    });
+    $(document).on('input', '#kobj-gemini-key', function () {
+        extension_settings.objective.geminiApiKey = String($(this).val() || '');
+        saveSettingsDebounced();
+    });
+    $(document).on('input', '#kobj-gemini-model', function () {
+        extension_settings.objective.geminiModel = String($(this).val() || 'gemini-2.5-flash');
+        saveSettingsDebounced();
+    });
     $(document).on('click', '#kobj-popup-overlay', function (e) {
         if (e.target === this) {
             closeSuperDuperPopup();

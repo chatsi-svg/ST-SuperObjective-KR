@@ -44,18 +44,18 @@
     padding: 16px;
 }
 
-/* 팝업 본체 (실리태번 테마 변수 연동) */
+/* 팝업 본체 (어두운 배경 + 실리태번 강조색 연동) */
 .kobj-popup {
     width: min(680px, 94vw);
     max-height: 86vh;
     display: flex;
     flex-direction: column;
-    background-color: var(--SmartThemeBlurTintColor, rgba(25, 25, 30, 0.92));
+    background-color: rgba(22, 24, 31, 0.96);
     backdrop-filter: blur(var(--SmartThemeBlurStrength, 10px));
-    color: var(--SmartThemeBodyColor, inherit);
-    border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.15));
+    color: #eef0f6;
+    border: 1px solid rgba(255, 255, 255, 0.16);
     border-radius: 12px;
-    box-shadow: 0 14px 40px var(--SmartThemeShadowColor, rgba(0, 0, 0, 0.45));
+    box-shadow: 0 16px 44px rgba(0, 0, 0, 0.6);
     overflow: hidden;
     font-size: 14px;
     line-height: 1.45;
@@ -67,8 +67,8 @@
     align-items: center;
     justify-content: space-between;
     padding: 12px 16px;
-    background: var(--black30a, rgba(0, 0, 0, 0.22));
-    border-bottom: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.12));
+    background: rgba(255, 255, 255, 0.05);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
     flex-shrink: 0;
     user-select: none;
 }
@@ -80,7 +80,7 @@
 }
 
 .kobj-logo-icon {
-    color: var(--SmartThemeBodyColor, currentColor);
+    color: #eef0f6;
 }
 
 .kobj-pixel-icon {
@@ -127,9 +127,9 @@
     font-weight: 600;
     padding: 2px 8px;
     border-radius: 999px;
-    background: var(--black30a, rgba(0, 0, 0, 0.25));
-    color: var(--SmartThemeEmColor, inherit);
-    border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.2));
+    background: rgba(255, 255, 255, 0.1);
+    color: var(--SmartThemeEmColor, #8ab4ff);
+    border: 1px solid rgba(255, 255, 255, 0.2);
     white-space: nowrap;
 }
 
@@ -187,15 +187,31 @@
     gap: 14px;
 }
 
-/* 카드 컨테이너 */
+/* 카드 컨테이너 (어두운 배경 위에서 은은하게 밝은 카드) */
 .kobj-card {
-    background: var(--black30a, rgba(0, 0, 0, 0.18));
-    border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.1));
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
     border-radius: 10px;
     padding: 14px;
     display: flex;
     flex-direction: column;
     gap: 10px;
+}
+
+.kobj-popup .text_pole {
+    background-color: rgba(255, 255, 255, 0.08);
+    color: #eef0f6;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.kobj-popup .menu_button {
+    background-color: rgba(255, 255, 255, 0.09);
+    color: #eef0f6;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.kobj-popup .menu_button:hover {
+    background-color: rgba(255, 255, 255, 0.16);
 }
 
 .kobj-label,
@@ -431,8 +447,27 @@
     gap: 10px;
     padding: 10px 14px;
     border-radius: 10px;
-    background: var(--black30a, rgba(0, 0, 0, 0.18));
-    border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.1));
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.kobj-gemini-box {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 4px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.kobj-text-input {
+    width: 100%;
+    font-size: 13.5px;
+    padding: 6px 10px;
+    border-radius: 6px;
+    box-sizing: border-box;
 }
 
 .kobj-counter-text {

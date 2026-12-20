@@ -77,6 +77,47 @@
             <!-- 2. 설정 뷰 (상단 톱니바퀴 클릭 시 전환) -->
             <div id="kobj-settings-view" class="kobj-view" style="display: none;">
                 <div class="kobj-card">
+                    <div class="kobj-section-title">연결 모델 설정</div>
+
+                    <div class="kobj-setting-grid">
+                        <div class="kobj-setting-item">
+                            <label for="kobj-gen-profile" class="kobj-setting-label">시나리오 생성용 모델</label>
+                            <div class="kobj-setting-control">
+                                <select id="kobj-gen-profile" class="text_pole kobj-select">
+                                    <option value="">현재 메인(롤플) 모델 사용</option>
+                                </select>
+                                <span class="kobj-hint">시나리오 자동/추가 생성 시 사용할 연결 프로필</span>
+                            </div>
+                        </div>
+
+                        <div class="kobj-setting-item">
+                            <label for="kobj-check-profile" class="kobj-setting-label">확장 판정(완료 체크)용 모델</label>
+                            <div class="kobj-setting-control">
+                                <select id="kobj-check-profile" class="text_pole kobj-select">
+                                    <option value="">현재 메인(롤플) 모델 사용</option>
+                                    <option value="__gemini_direct__">Gemini API 직접 연결 (API 키 사용)</option>
+                                </select>
+                                <span class="kobj-hint">완료 여부(true/false) 판정에 사용할 모델</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="kobj-gemini-box" class="kobj-gemini-box" style="display: none;">
+                        <div class="kobj-setting-grid">
+                            <div class="kobj-setting-item">
+                                <label for="kobj-gemini-key" class="kobj-setting-label">Gemini API 키</label>
+                                <input id="kobj-gemini-key" class="text_pole kobj-text-input" type="password" placeholder="AIza... 형태의 API 키 입력" autocomplete="off" />
+                            </div>
+                            <div class="kobj-setting-item">
+                                <label for="kobj-gemini-model" class="kobj-setting-label">Gemini 모델명</label>
+                                <input id="kobj-gemini-model" class="text_pole kobj-text-input" type="text" value="gemini-2.5-flash" placeholder="예: gemini-2.5-flash" />
+                            </div>
+                        </div>
+                        <span class="kobj-hint">완료 체크 시 최근 대화 내역과 기존 완료 체크 프롬프트를 묶어 Gemini API로 직접 판정합니다.</span>
+                    </div>
+                </div>
+
+                <div class="kobj-card">
                     <div class="kobj-section-title">기본 동작 설정</div>
 
                     <div class="kobj-setting-grid">
