@@ -1223,7 +1223,7 @@ class ObjectiveTask {
 
     onAddClick() {
         const addAtIndex = this.getIndex() + 1;
-        currentObjective.addTask('새 시나리오', addAtIndex);
+        currentObjective.addTask('New Task', addAtIndex);
         updateUiTaskList();
         saveState();
     }
