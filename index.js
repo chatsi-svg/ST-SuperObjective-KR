@@ -134,43 +134,60 @@ function getRecentChatContextText(maxMessages = 8) {
         .join('\n');
 }
 
+const DEFAULT_JEV_PROMPT = 'Has the following scenario/task been completed in the conversation above? [{{task}}]';
+
 async function callModelWithProfileOrDefault(prompt, mode = 'gen') {
     const profileId = mode === 'check'
         ? (extension_settings.objective?.checkProfileId || '')
         : (extension_settings.objective?.genProfileId || '');
 
-    // Gemini API 직접 연결 (완료 체크 전용)
-    if (mode === 'check' && profileId === '__gemini_direct__') {
-        const apiKey = (extension_settings.objective?.geminiApiKey || '').trim();
-        const model = (extension_settings.objective?.geminiModel || 'gemini-2.5-flash').trim() || 'gemini-2.5-flash';
+    // Jev(TypeSafe AI) 판단 전용 모델 직접 연결 (완료 체크 전용)
+    if (mode === 'check' && profileId === '__jev_direct__') {
+        const apiKey = (extension_settings.objective?.jevApiKey || '').trim();
+        const endpoint = (extension_settings.objective?.jevEndpoint || 'https://api.typesafe.ai/v1/systemone').trim();
+        const model = (extension_settings.objective?.jevModel || 'jev-latest').trim() || 'jev-latest';
+        const threshold = Number(extension_settings.objective?.jevThreshold) || 0.7;
+        const jevPromptRaw = (extension_settings.objective?.jevPrompt || DEFAULT_JEV_PROMPT).trim() || DEFAULT_JEV_PROMPT;
+        const jevInstructions = substituteParamsPrompts(jevPromptRaw, true);
+
         if (!apiKey) {
-            toastr.warning('Gemini API 키가 비어 있어 현재 메인 모델로 판정합니다.');
+            toastr.warning('Jev API 키가 비어 있어 현재 메인 모델로 판정합니다.');
             return await generateQuietPrompt(prompt, false, false);
         }
 
-        const recentChat = getRecentChatContextText(8);
-        const fullPrompt = recentChat
-            ? `Recent conversation:\n${recentChat}\n\n${prompt}`
-            : prompt;
+        const recentChat = getRecentChatContextText(8) || 'No conversation yet.';
 
         try {
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-            const res = await fetch(url, {
+            const res = await fetch(endpoint, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${apiKey}`,
+                },
                 body: JSON.stringify({
-                    contents: [{ parts: [{ text: fullPrompt }] }],
-                    generationConfig: { temperature: 0, maxOutputTokens: 32 },
+                    model,
+                    state: recentChat,
+                    questions: {
+                        completed: {
+                            type: 'noul',
+                            instructions: jevInstructions,
+                        },
+                    },
                 }),
             });
             if (!res.ok) {
                 throw new Error(`HTTP ${res.status}`);
             }
             const data = await res.json();
-            return data?.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
+            const noulScore = data?.answers?.completed?.noul;
+            console.info(`[SuperDuperObjective] Jev noul score: ${noulScore} (threshold: ${threshold})`);
+            if (typeof noulScore === 'number') {
+                return noulScore >= threshold ? 'true' : 'false';
+            }
+            return 'false';
         } catch (err) {
-            console.error('Gemini direct check error:', err);
-            toastr.warning(`Gemini 직접 호출 실패(${err.message}), 메인 모델로 대체합니다.`);
+            console.error('Jev API check error:', err);
+            toastr.warning(`Jev API 호출 실패(${err.message}), 메인 모델로 대체합니다.`);
             return await generateQuietPrompt(prompt, false, false);
         }
     }
@@ -1980,9 +1997,9 @@ function addManualTaskCheckUi() {
 
 function addChatbarIconUi() {
     if ($('#kobj-chatbar-btn').length > 0) return;
-    const leftSendForm = $('#leftSendForm');
-    if (leftSendForm.length === 0) return;
-    leftSendForm.append(`
+    const rightSendForm = $('#rightSendForm');
+    if (rightSendForm.length === 0) return;
+    rightSendForm.prepend(`
         <div id="kobj-chatbar-btn" class="interactable kobj-chatbar-btn" title="시나리오달성기 열기">
             ${KOBJ_PIXEL_ICON}
         </div>
@@ -2008,7 +2025,7 @@ function populateConnectionProfiles() {
     genSelect.empty().append('<option value="">현재 메인(롤플) 모델 사용</option>');
     checkSelect.empty()
         .append('<option value="">현재 메인(롤플) 모델 사용</option>')
-        .append('<option value="__gemini_direct__">Gemini API 직접 연결 (API 키 사용)</option>');
+        .append('<option value="__jev_direct__">Jev 모델 (TypeSafe AI 판정 전용)</option>');
 
     for (const p of profiles) {
         const id = p.id || p.name;
@@ -2021,9 +2038,12 @@ function populateConnectionProfiles() {
     genSelect.val(savedGen);
     checkSelect.val(savedCheck);
 
-    $('#kobj-gemini-key').val(extension_settings.objective?.geminiApiKey || '');
-    $('#kobj-gemini-model').val(extension_settings.objective?.geminiModel || 'gemini-2.5-flash');
-    $('#kobj-gemini-box').toggle(savedCheck === '__gemini_direct__');
+    $('#kobj-jev-key').val(extension_settings.objective?.jevApiKey || '');
+    $('#kobj-jev-endpoint').val(extension_settings.objective?.jevEndpoint || 'https://api.typesafe.ai/v1/systemone');
+    $('#kobj-jev-model').val(extension_settings.objective?.jevModel || 'jev-latest');
+    $('#kobj-jev-threshold').val(extension_settings.objective?.jevThreshold ?? 0.7);
+    $('#kobj-jev-prompt').val(extension_settings.objective?.jevPrompt || DEFAULT_JEV_PROMPT);
+    $('#kobj-jev-box').toggle(savedCheck === '__jev_direct__');
 }
 
 function onShowChatbarIconInput() {
@@ -3083,15 +3103,27 @@ jQuery(async () => {
     $(document).on('change', '#kobj-check-profile', function () {
         const val = String($(this).val() || '');
         extension_settings.objective.checkProfileId = val;
-        $('#kobj-gemini-box').toggle(val === '__gemini_direct__');
+        $('#kobj-jev-box').toggle(val === '__jev_direct__');
         saveSettingsDebounced();
     });
-    $(document).on('input', '#kobj-gemini-key', function () {
-        extension_settings.objective.geminiApiKey = String($(this).val() || '');
+    $(document).on('input', '#kobj-jev-key', function () {
+        extension_settings.objective.jevApiKey = String($(this).val() || '');
         saveSettingsDebounced();
     });
-    $(document).on('input', '#kobj-gemini-model', function () {
-        extension_settings.objective.geminiModel = String($(this).val() || 'gemini-2.5-flash');
+    $(document).on('change', '#kobj-jev-endpoint', function () {
+        extension_settings.objective.jevEndpoint = String($(this).val() || 'https://api.typesafe.ai/v1/systemone');
+        saveSettingsDebounced();
+    });
+    $(document).on('input', '#kobj-jev-model', function () {
+        extension_settings.objective.jevModel = String($(this).val() || 'jev-latest');
+        saveSettingsDebounced();
+    });
+    $(document).on('input', '#kobj-jev-threshold', function () {
+        extension_settings.objective.jevThreshold = parseFloat(String($(this).val())) || 0.7;
+        saveSettingsDebounced();
+    });
+    $(document).on('input', '#kobj-jev-prompt', function () {
+        extension_settings.objective.jevPrompt = String($(this).val() || DEFAULT_JEV_PROMPT);
         saveSettingsDebounced();
     });
     $(document).on('click', '#kobj-popup-overlay', function (e) {
