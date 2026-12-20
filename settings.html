@@ -57,6 +57,16 @@
                         <input id="objective-clear" class="menu_button kobj-btn kobj-btn-danger" type="button" value="전체 초기화" />
                     </div>
 
+                    <!-- 시나리오 생성 개수 선택 (상위 메인 화면에서만 표시) -->
+                    <div id="kobj-length-row" class="kobj-length-row">
+                        <span class="kobj-ref-group-label">시나리오 생성 개수</span>
+                        <div id="kobj-length-chips" class="kobj-chip-list">
+                            <button type="button" class="kobj-chip" data-length="short">짧게 (3~5)</button>
+                            <button type="button" class="kobj-chip is-selected" data-length="medium">보통 (6~8)</button>
+                            <button type="button" class="kobj-chip" data-length="long">길게 (10~15)</button>
+                        </div>
+                    </div>
+
                     <!-- 시나리오 생성 참고 장르·분위기 접이식 바 -->
                     <div class="kobj-ref-wrapper">
                         <button id="kobj-ref-toggle" class="kobj-ref-toggle" type="button">

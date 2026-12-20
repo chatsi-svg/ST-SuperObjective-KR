@@ -389,6 +389,15 @@
     white-space: nowrap;
 }
 
+/* 시나리오 생성 개수 선택 줄 */
+.kobj-length-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding-top: 4px;
+}
+
 /* 참고 장르 · 분위기 접이식 바 */
 .kobj-ref-wrapper {
     border-top: 1px solid #e2e6eb;
