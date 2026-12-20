@@ -275,25 +275,44 @@ const JEV_STRICTNESS = {
 const DEFAULT_JEV_PROMPT = JEV_STRICTNESS.balanced.instructions;
 
 async function jevFetch(url, options = {}) {
-    // 1순위: 직접 호출 시도
-    try {
-        return await fetch(url, options);
-    } catch (directErr) {
-        console.debug('[SuperDuperObjective] Direct fetch blocked (likely CORS), trying SillyTavern /proxy:', directErr);
+    const method = (options.method || 'GET').toUpperCase();
+    const baseHeaders = { ...(options.headers || {}) };
+    if (method === 'GET') {
+        delete baseHeaders['Content-Type'];
+        delete baseHeaders['content-type'];
     }
 
-    // 2순위: 실리태번 내장 CORS 프록시(/proxy/<url>) 폴백
-    const proxyUrl = `/proxy/${encodeURIComponent(url)}`;
-    const stHeaders = typeof getRequestHeaders === 'function' ? getRequestHeaders() : {};
-    const mergedHeaders = { ...stHeaders, ...(options.headers || {}) };
-    const proxyRes = await fetch(proxyUrl, {
-        ...options,
-        headers: mergedHeaders,
-    });
-    if (proxyRes.status === 404 || proxyRes.status === 403) {
-        throw new Error('CORS 차단됨 (실리태번 config.yaml에서 enableCorsProxy: true 설정 필요)');
+    // 1순위: 직접 호출 시도
+    try {
+        const directRes = await fetch(url, { ...options, headers: baseHeaders });
+        return directRes;
+    } catch (directErr) {
+        console.debug('[SuperDuperObjective] Direct fetch failed, trying SillyTavern /proxy:', directErr);
     }
-    return proxyRes;
+
+    // 실리태번 CSRF 토큰만 안전하게 추출 (GET에 Content-Type 안 붙도록)
+    const stHeaders = typeof getRequestHeaders === 'function' ? getRequestHeaders() : {};
+    const csrfHeaders = {};
+    if (stHeaders['X-CSRF-Token']) {
+        csrfHeaders['X-CSRF-Token'] = stHeaders['X-CSRF-Token'];
+    }
+    const proxyHeaders = { ...csrfHeaders, ...baseHeaders };
+
+    // 2순위: /proxy/<rawUrl> (실리태번 기본 corsProxy 형식)
+    let lastStatus = 0;
+    for (const proxyUrl of [`/proxy/${url}`, `/proxy/${encodeURIComponent(url)}`]) {
+        try {
+            const res = await fetch(proxyUrl, { ...options, headers: proxyHeaders });
+            if (res.status !== 404) {
+                return res;
+            }
+            lastStatus = res.status;
+        } catch (proxyErr) {
+            console.debug(`[SuperDuperObjective] Proxy failed (${proxyUrl}):`, proxyErr);
+        }
+    }
+
+    throw new Error(`CORS/프록시 실패 (HTTP ${lastStatus || 'network'}) — config.yaml의 enableCorsProxy 설정 확인 필요`);
 }
 
 function ensureJevSettings() {
@@ -396,14 +415,27 @@ async function fetchJevModels() {
 
     toastr.info(`${providerCfg.label}에서 Jev 모델 목록을 불러오는 중...`);
     try {
-        const res = await jevFetch(providerCfg.modelsUrl, {
-            method: 'GET',
-            headers: {
-                'Authorization': `Bearer ${apiKey}`,
-            },
-        });
-        if (!res.ok) {
-            throw new Error(`HTTP ${res.status}`);
+        const headers = { 'Authorization': `Bearer ${apiKey}` };
+        if (providerKey === 'nanogpt') {
+            headers['x-api-key'] = apiKey;
+        }
+        const candidateUrls = providerKey === 'nanogpt'
+            ? ['https://nano-gpt.com/api/v1/models', 'https://api.nano-gpt.com/api/v1/models']
+            : [providerCfg.modelsUrl];
+
+        let res = null;
+        let lastErr = null;
+        for (const u of candidateUrls) {
+            try {
+                res = await jevFetch(u, { method: 'GET', headers });
+                if (res.ok) break;
+                lastErr = new Error(`HTTP ${res.status}`);
+            } catch (e) {
+                lastErr = e;
+            }
+        }
+        if (!res || !res.ok) {
+            throw lastErr || new Error('응답 없음');
         }
         const data = await res.json();
         const rawList = Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : (Array.isArray(data?.models) ? data.models : []));
