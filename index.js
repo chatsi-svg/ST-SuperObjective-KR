@@ -134,65 +134,187 @@ function getRecentChatContextText(maxMessages = 8) {
         .join('\n');
 }
 
-const DEFAULT_JEV_PROMPT = 'Has the following scenario/task been completed in the conversation above? [{{task}}]';
+const DEFAULT_JEV_PROMPT = 'Determine whether the target scenario/task "[{{task}}]" has been clearly and conclusively fulfilled in the recent roleplay conversation.';
+
+const JEV_PROVIDERS = {
+    typesafe: {
+        label: 'TypeSafe AI',
+        modelsUrl: 'https://api.typesafe.ai/v1/models',
+        decideUrl: 'https://api.typesafe.ai/v1/systemone',
+        defaultModels: ['jev-latest'],
+    },
+    nanogpt: {
+        label: 'NanoGPT',
+        modelsUrl: 'https://nano-gpt.com/api/v1/models',
+        decideUrl: 'https://nano-gpt.com/api/v1/systemone',
+        defaultModels: ['jev-latest', 'typesafe/jev-latest'],
+    },
+};
+
+const JEV_STRICTNESS = {
+    strict: {
+        label: '엄격',
+        threshold: 0.80,
+        criteria: {
+            true: 'The scenario/task has been completely and explicitly finished with clear narrative resolution, not merely started, planned, or implied.',
+            false: 'The scenario/task is still in progress, only partially done, merely discussed/planned, or has not yet reached full resolution.',
+        },
+    },
+    balanced: {
+        label: '균형',
+        threshold: 0.65,
+        soloThreshold: 0.85,
+        criteria: {
+            true: 'The core goal of the scenario/task has been achieved in the conversation and the scene is ready to move forward.',
+            false: 'The core goal has not been achieved yet or is still actively unfolding in the scene.',
+        },
+    },
+    lenient: {
+        label: '느슨',
+        threshold: 0.50,
+        criteria: {
+            true: 'The scenario/task has been substantially addressed, resolved, or naturally transitioned past in the conversation.',
+            false: 'The scenario/task has not been addressed or accomplished yet.',
+        },
+    },
+};
+
+function ensureJevSettings() {
+    if (!extension_settings.objective) {
+        extension_settings.objective = {};
+    }
+    if (!extension_settings.objective.jev) {
+        extension_settings.objective.jev = {
+            enabled: false,
+            provider: 'typesafe',
+            keys: { typesafe: '', nanogpt: '' },
+            models: {
+                typesafe: [...JEV_PROVIDERS.typesafe.defaultModels],
+                nanogpt: [...JEV_PROVIDERS.nanogpt.defaultModels],
+            },
+            selectedModels: {
+                typesafe: 'jev-latest',
+                nanogpt: 'jev-latest',
+            },
+            strictness: 'balanced',
+            prompt: DEFAULT_JEV_PROMPT,
+        };
+    }
+    const jev = extension_settings.objective.jev;
+    if (!jev.keys) jev.keys = { typesafe: '', nanogpt: '' };
+    if (!jev.models) {
+        jev.models = {
+            typesafe: [...JEV_PROVIDERS.typesafe.defaultModels],
+            nanogpt: [...JEV_PROVIDERS.nanogpt.defaultModels],
+        };
+    }
+    if (!jev.selectedModels) {
+        jev.selectedModels = { typesafe: 'jev-latest', nanogpt: 'jev-latest' };
+    }
+    if (!jev.provider || !JEV_PROVIDERS[jev.provider]) jev.provider = 'typesafe';
+    if (!jev.strictness || !JEV_STRICTNESS[jev.strictness]) jev.strictness = 'balanced';
+    if (!jev.prompt) jev.prompt = DEFAULT_JEV_PROMPT;
+    return jev;
+}
+
+async function evaluateWithJev() {
+    const jev = ensureJevSettings();
+    const providerKey = jev.provider;
+    const providerCfg = JEV_PROVIDERS[providerKey];
+    const apiKey = (jev.keys[providerKey] || '').trim();
+    if (!apiKey) {
+        return { ok: false, error: `${providerCfg.label} API 키가 저장되지 않았습니다.` };
+    }
+
+    const model = (jev.selectedModels[providerKey] || 'jev-latest').trim() || 'jev-latest';
+    const strictCfg = JEV_STRICTNESS[jev.strictness] || JEV_STRICTNESS.balanced;
+    const instructions = substituteParamsPrompts(jev.prompt || DEFAULT_JEV_PROMPT, true);
+    const recentChat = getRecentChatContextText(8) || 'No conversation yet.';
+
+    try {
+        const res = await fetch(providerCfg.decideUrl, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${apiKey}`,
+            },
+            body: JSON.stringify({
+                model,
+                state: recentChat,
+                questions: {
+                    completed: {
+                        type: 'noul',
+                        instructions,
+                        criteria: strictCfg.criteria,
+                    },
+                },
+            }),
+        });
+        if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+        }
+        const data = await res.json();
+        const score = data?.answers?.completed?.noul;
+        if (typeof score !== 'number') {
+            throw new Error('응답에 noul 점수가 없습니다.');
+        }
+        return { ok: true, score, strictness: jev.strictness };
+    } catch (err) {
+        console.error('[SuperDuperObjective] Jev API error:', err);
+        return { ok: false, error: err.message };
+    }
+}
+
+async function fetchJevModels() {
+    const jev = ensureJevSettings();
+    const providerKey = jev.provider;
+    const providerCfg = JEV_PROVIDERS[providerKey];
+    const inputKey = String($('#kobj-jev-key').val() || '').trim();
+    const apiKey = inputKey || (jev.keys[providerKey] || '').trim();
+
+    if (!apiKey) {
+        toastr.warning(`${providerCfg.label} API 키를 먼저 입력하거나 저장해 주세요.`);
+        return;
+    }
+
+    toastr.info(`${providerCfg.label}에서 Jev 모델 목록을 불러오는 중...`);
+    try {
+        const res = await fetch(providerCfg.modelsUrl, {
+            method: 'GET',
+            headers: {
+                'Authorization': `Bearer ${apiKey}`,
+            },
+        });
+        if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+        }
+        const data = await res.json();
+        const rawList = Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : (Array.isArray(data?.models) ? data.models : []));
+        const ids = rawList
+            .map(item => (typeof item === 'string' ? item : (item?.id || item?.name || '')))
+            .filter(id => id && /jev/i.test(id));
+
+        const uniqueModels = Array.from(new Set([...providerCfg.defaultModels, ...ids]));
+        jev.models[providerKey] = uniqueModels;
+        if (!uniqueModels.includes(jev.selectedModels[providerKey])) {
+            jev.selectedModels[providerKey] = uniqueModels[0];
+        }
+        saveSettingsDebounced();
+        refreshJevUi();
+        toastr.success(`${providerCfg.label} Jev 모델 ${uniqueModels.length}개를 불러왔습니다.`);
+    } catch (err) {
+        console.error('[SuperDuperObjective] Fetch Jev models error:', err);
+        toastr.error(`모델 목록 불러오기 실패: ${err.message}`);
+    }
+}
 
 async function callModelWithProfileOrDefault(prompt, mode = 'gen') {
     const profileId = mode === 'check'
         ? (extension_settings.objective?.checkProfileId || '')
         : (extension_settings.objective?.genProfileId || '');
 
-    // Jev(TypeSafe AI) 판단 전용 모델 직접 연결 (완료 체크 전용)
-    if (mode === 'check' && profileId === '__jev_direct__') {
-        const apiKey = (extension_settings.objective?.jevApiKey || '').trim();
-        const endpoint = (extension_settings.objective?.jevEndpoint || 'https://api.typesafe.ai/v1/systemone').trim();
-        const model = (extension_settings.objective?.jevModel || 'jev-latest').trim() || 'jev-latest';
-        const threshold = Number(extension_settings.objective?.jevThreshold) || 0.7;
-        const jevPromptRaw = (extension_settings.objective?.jevPrompt || DEFAULT_JEV_PROMPT).trim() || DEFAULT_JEV_PROMPT;
-        const jevInstructions = substituteParamsPrompts(jevPromptRaw, true);
-
-        if (!apiKey) {
-            toastr.warning('Jev API 키가 비어 있어 현재 메인 모델로 판정합니다.');
-            return await generateQuietPrompt(prompt, false, false);
-        }
-
-        const recentChat = getRecentChatContextText(8) || 'No conversation yet.';
-
-        try {
-            const res = await fetch(endpoint, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${apiKey}`,
-                },
-                body: JSON.stringify({
-                    model,
-                    state: recentChat,
-                    questions: {
-                        completed: {
-                            type: 'noul',
-                            instructions: jevInstructions,
-                        },
-                    },
-                }),
-            });
-            if (!res.ok) {
-                throw new Error(`HTTP ${res.status}`);
-            }
-            const data = await res.json();
-            const noulScore = data?.answers?.completed?.noul;
-            console.info(`[SuperDuperObjective] Jev noul score: ${noulScore} (threshold: ${threshold})`);
-            if (typeof noulScore === 'number') {
-                return noulScore >= threshold ? 'true' : 'false';
-            }
-            return 'false';
-        } catch (err) {
-            console.error('Jev API check error:', err);
-            toastr.warning(`Jev API 호출 실패(${err.message}), 메인 모델로 대체합니다.`);
-            return await generateQuietPrompt(prompt, false, false);
-        }
-    }
-
-    // 실리태번 연결 프로필(Connection Profile) 사용
+    // 1. 기본 판정/생성 (선택한 연결 프로필 또는 현재 메인 모델)
+    let baseText = '';
     if (profileId) {
         const cm = getContext()?.ConnectionManagerRequestService;
         if (cm && typeof cm.sendRequest === 'function') {
@@ -201,17 +323,50 @@ async function callModelWithProfileOrDefault(prompt, mode = 'gen') {
                 const content = recentChat ? `Recent conversation:\n${recentChat}\n\n${prompt}` : prompt;
                 const maxTokens = mode === 'check' ? 32 : 1024;
                 const result = await cm.sendRequest(profileId, [{ role: 'user', content }], maxTokens);
-                return typeof result === 'string' ? result : (result?.content ?? '');
+                baseText = typeof result === 'string' ? result : (result?.content ?? '');
             } catch (err) {
                 console.error('ConnectionManagerRequestService error:', err);
                 toastr.warning('선택한 연결 프로필 호출에 실패하여 메인 모델로 대체합니다.');
+                baseText = await generateQuietPrompt(prompt, false, false);
             }
         } else {
             toastr.warning('현재 실리태번 버전에서 연결 프로필 직접 호출을 지원하지 않아 메인 모델로 진행합니다.');
+            baseText = await generateQuietPrompt(prompt, false, false);
+        }
+    } else {
+        baseText = await generateQuietPrompt(prompt, false, false);
+    }
+
+    // 2. 완료 체크 모드이고 "Jev 보조 판정 함께 사용"이 켜져 있으면 기본 판정 + Jev 이중 판정
+    if (mode === 'check') {
+        const jev = ensureJevSettings();
+        if (jev.enabled) {
+            const baseIsTrue = baseText.toLowerCase().includes('true');
+            const jevRes = await evaluateWithJev();
+            if (!jevRes.ok) {
+                toastr.warning(`Jev 보조 판정 실패(${jevRes.error}) — 기본 판정 결과만 사용합니다.`);
+                return baseText;
+            }
+            const pct = Math.round(jevRes.score * 100);
+            const strictCfg = JEV_STRICTNESS[jevRes.strictness] || JEV_STRICTNESS.balanced;
+            let finalComplete = false;
+
+            if (jevRes.strictness === 'strict') {
+                finalComplete = baseIsTrue && jevRes.score >= strictCfg.threshold;
+            } else if (jevRes.strictness === 'lenient') {
+                finalComplete = baseIsTrue || jevRes.score >= strictCfg.threshold;
+            } else {
+                // balanced
+                finalComplete = (baseIsTrue && jevRes.score >= strictCfg.threshold) || jevRes.score >= strictCfg.soloThreshold;
+            }
+
+            console.info(`[SuperDuperObjective] 이중 판정 (${strictCfg.label}) | 기본: ${baseIsTrue}, Jev: ${pct}% -> 최종: ${finalComplete}`);
+            toastr.info(`기본 판정: ${baseIsTrue ? '완료' : '미완료'} / Jev: ${pct}% (${strictCfg.label})`, '이중 판정 결과');
+            return finalComplete ? 'true' : 'false';
         }
     }
 
-    return await generateQuietPrompt(prompt, false, false);
+    return baseText;
 }
 
 // Call Quiet Generate to create task list using character context, then convert to tasks. Should not be called much.
@@ -2013,6 +2168,32 @@ function updateChatbarIconVisibility() {
     $('#kobj-chatbar-btn').toggle(show);
 }
 
+function refreshJevUi() {
+    const jev = ensureJevSettings();
+    const providerKey = jev.provider;
+    const savedKey = (jev.keys[providerKey] || '').trim();
+    const models = jev.models[providerKey] || JEV_PROVIDERS[providerKey].defaultModels;
+    const selectedModel = jev.selectedModels[providerKey] || models[0] || 'jev-latest';
+
+    $('#kobj-jev-enabled').prop('checked', !!jev.enabled);
+    $('#kobj-jev-box').toggle(!!jev.enabled);
+    $('#kobj-jev-provider').val(providerKey);
+    $('#kobj-jev-strictness').val(jev.strictness);
+    $('#kobj-jev-key').val(savedKey);
+    $('#kobj-jev-key-status').text(savedKey ? `${JEV_PROVIDERS[providerKey].label} 키 저장됨` : '미등록');
+    $('#kobj-jev-prompt').val(jev.prompt || DEFAULT_JEV_PROMPT);
+
+    const modelSelect = $('#kobj-jev-model');
+    modelSelect.empty();
+    for (const m of models) {
+        modelSelect.append($('<option>', { value: m, text: m }));
+    }
+    if (!models.includes(selectedModel)) {
+        modelSelect.append($('<option>', { value: selectedModel, text: selectedModel }));
+    }
+    modelSelect.val(selectedModel);
+}
+
 function populateConnectionProfiles() {
     const profiles = extension_settings.connectionManager?.profiles || [];
     const genSelect = $('#kobj-gen-profile');
@@ -2023,9 +2204,7 @@ function populateConnectionProfiles() {
     const savedCheck = extension_settings.objective?.checkProfileId || '';
 
     genSelect.empty().append('<option value="">현재 메인(롤플) 모델 사용</option>');
-    checkSelect.empty()
-        .append('<option value="">현재 메인(롤플) 모델 사용</option>')
-        .append('<option value="__jev_direct__">Jev 모델 (TypeSafe AI 판정 전용)</option>');
+    checkSelect.empty().append('<option value="">현재 메인(롤플) 모델 사용</option>');
 
     for (const p of profiles) {
         const id = p.id || p.name;
@@ -2038,12 +2217,7 @@ function populateConnectionProfiles() {
     genSelect.val(savedGen);
     checkSelect.val(savedCheck);
 
-    $('#kobj-jev-key').val(extension_settings.objective?.jevApiKey || '');
-    $('#kobj-jev-endpoint').val(extension_settings.objective?.jevEndpoint || 'https://api.typesafe.ai/v1/systemone');
-    $('#kobj-jev-model').val(extension_settings.objective?.jevModel || 'jev-latest');
-    $('#kobj-jev-threshold').val(extension_settings.objective?.jevThreshold ?? 0.7);
-    $('#kobj-jev-prompt').val(extension_settings.objective?.jevPrompt || DEFAULT_JEV_PROMPT);
-    $('#kobj-jev-box').toggle(savedCheck === '__jev_direct__');
+    refreshJevUi();
 }
 
 function onShowChatbarIconInput() {
@@ -3101,29 +3275,57 @@ jQuery(async () => {
         saveSettingsDebounced();
     });
     $(document).on('change', '#kobj-check-profile', function () {
-        const val = String($(this).val() || '');
-        extension_settings.objective.checkProfileId = val;
-        $('#kobj-jev-box').toggle(val === '__jev_direct__');
+        extension_settings.objective.checkProfileId = String($(this).val() || '');
         saveSettingsDebounced();
     });
-    $(document).on('input', '#kobj-jev-key', function () {
-        extension_settings.objective.jevApiKey = String($(this).val() || '');
+    $(document).on('change', '#kobj-jev-enabled', function () {
+        const jev = ensureJevSettings();
+        jev.enabled = $(this).prop('checked');
+        $('#kobj-jev-box').toggle(jev.enabled);
         saveSettingsDebounced();
     });
-    $(document).on('change', '#kobj-jev-endpoint', function () {
-        extension_settings.objective.jevEndpoint = String($(this).val() || 'https://api.typesafe.ai/v1/systemone');
+    $(document).on('change', '#kobj-jev-provider', function () {
+        const jev = ensureJevSettings();
+        jev.provider = String($(this).val() || 'typesafe');
+        saveSettingsDebounced();
+        refreshJevUi();
+    });
+    $(document).on('change', '#kobj-jev-strictness', function () {
+        const jev = ensureJevSettings();
+        jev.strictness = String($(this).val() || 'balanced');
         saveSettingsDebounced();
     });
-    $(document).on('input', '#kobj-jev-model', function () {
-        extension_settings.objective.jevModel = String($(this).val() || 'jev-latest');
+    $(document).on('click', '#kobj-jev-key-save', function () {
+        const jev = ensureJevSettings();
+        const providerKey = jev.provider;
+        const keyVal = String($('#kobj-jev-key').val() || '').trim();
+        if (!keyVal) {
+            toastr.warning('저장할 API 키를 입력해 주세요.');
+            return;
+        }
+        jev.keys[providerKey] = keyVal;
         saveSettingsDebounced();
+        refreshJevUi();
+        toastr.success(`${JEV_PROVIDERS[providerKey].label} API 키가 저장되었습니다.`);
     });
-    $(document).on('input', '#kobj-jev-threshold', function () {
-        extension_settings.objective.jevThreshold = parseFloat(String($(this).val())) || 0.7;
+    $(document).on('click', '#kobj-jev-key-delete', function () {
+        const jev = ensureJevSettings();
+        const providerKey = jev.provider;
+        jev.keys[providerKey] = '';
+        $('#kobj-jev-key').val('');
+        saveSettingsDebounced();
+        refreshJevUi();
+        toastr.info(`${JEV_PROVIDERS[providerKey].label} API 키가 삭제되었습니다.`);
+    });
+    $(document).on('click', '#kobj-jev-fetch-models', fetchJevModels);
+    $(document).on('change', '#kobj-jev-model', function () {
+        const jev = ensureJevSettings();
+        jev.selectedModels[jev.provider] = String($(this).val() || 'jev-latest');
         saveSettingsDebounced();
     });
     $(document).on('input', '#kobj-jev-prompt', function () {
-        extension_settings.objective.jevPrompt = String($(this).val() || DEFAULT_JEV_PROMPT);
+        const jev = ensureJevSettings();
+        jev.prompt = String($(this).val() || DEFAULT_JEV_PROMPT);
         saveSettingsDebounced();
     });
     $(document).on('click', '#kobj-popup-overlay', function (e) {

@@ -91,44 +91,69 @@
                         </div>
 
                         <div class="kobj-setting-item">
-                            <label for="kobj-check-profile" class="kobj-setting-label">확장 판정(완료 체크)용 모델</label>
+                            <label for="kobj-check-profile" class="kobj-setting-label">기본 판정(완료 체크)용 모델</label>
                             <div class="kobj-setting-control">
                                 <select id="kobj-check-profile" class="text_pole kobj-select">
                                     <option value="">현재 메인(롤플) 모델 사용</option>
-                                    <option value="__jev_direct__">Jev 모델 (TypeSafe AI 판정 전용)</option>
                                 </select>
-                                <span class="kobj-hint">완료 여부 판정에 사용할 모델 또는 Jev</span>
+                                <span class="kobj-hint">기본 완료 여부 판정에 사용할 연결 프로필</span>
                             </div>
                         </div>
+                    </div>
+
+                    <div class="kobj-setting-checkrow">
+                        <label class="checkbox_label">
+                            <input id="kobj-jev-enabled" type="checkbox">
+                            <span>Jev 보조 판정 함께 사용 (기본 판정 + Jev 이중 판정)</span>
+                        </label>
                     </div>
 
                     <div id="kobj-jev-box" class="kobj-gemini-box" style="display: none;">
                         <div class="kobj-setting-grid">
                             <div class="kobj-setting-item">
-                                <label for="kobj-jev-key" class="kobj-setting-label">Jev API 키</label>
-                                <input id="kobj-jev-key" class="text_pole kobj-text-input" type="password" placeholder="API 키 입력 (Bearer)" autocomplete="off" />
-                            </div>
-                            <div class="kobj-setting-item">
-                                <label for="kobj-jev-endpoint" class="kobj-setting-label">Jev 엔드포인트</label>
-                                <select id="kobj-jev-endpoint" class="text_pole kobj-select">
-                                    <option value="https://api.typesafe.ai/v1/systemone">TypeSafe 공식 (api.typesafe.ai)</option>
-                                    <option value="https://api.us.typesafe.ai/v1/systemone">TypeSafe US (api.us.typesafe.ai)</option>
-                                    <option value="https://jevtypesafeai.com/api/v1/decide">Jev 게이트웨이 (jevtypesafeai.com)</option>
+                                <label for="kobj-jev-provider" class="kobj-setting-label">Jev 제공자</label>
+                                <select id="kobj-jev-provider" class="text_pole kobj-select">
+                                    <option value="typesafe">TypeSafe AI (공식)</option>
+                                    <option value="nanogpt">NanoGPT (나노짚)</option>
                                 </select>
                             </div>
                             <div class="kobj-setting-item">
-                                <label for="kobj-jev-model" class="kobj-setting-label">Jev 모델명</label>
-                                <input id="kobj-jev-model" class="text_pole kobj-text-input" type="text" value="jev-latest" placeholder="jev-latest" />
-                            </div>
-                            <div class="kobj-setting-item">
-                                <label for="kobj-jev-threshold" class="kobj-setting-label">완료 판정 임계값 (noul ≥)</label>
-                                <input id="kobj-jev-threshold" class="text_pole kobj-num-input" type="number" min="0.1" max="0.99" step="0.05" value="0.7" />
+                                <label for="kobj-jev-strictness" class="kobj-setting-label">Jev 판정 강도</label>
+                                <select id="kobj-jev-strictness" class="text_pole kobj-select">
+                                    <option value="strict">엄격 (기본+Jev ≥ 80% 모두 충족)</option>
+                                    <option value="balanced">균형 (기본+Jev ≥ 65% 합의 / 85% 단독)</option>
+                                    <option value="lenient">느슨 (기본 또는 Jev ≥ 50% 통과)</option>
+                                </select>
                             </div>
                         </div>
+
+                        <div class="kobj-setting-item">
+                            <div class="kobj-btn-row" style="justify-content: space-between;">
+                                <label for="kobj-jev-key" class="kobj-setting-label">선택한 제공자 API 키</label>
+                                <span id="kobj-jev-key-status" class="kobj-hint">미등록</span>
+                            </div>
+                            <div class="kobj-btn-row">
+                                <input id="kobj-jev-key" class="text_pole kobj-text-input" style="flex: 1; min-width: 180px;" type="password" placeholder="TypeSafe 또는 NanoGPT API 키 입력" autocomplete="off" />
+                                <button id="kobj-jev-key-save" class="menu_button kobj-btn kobj-btn-sm" type="button">키 저장</button>
+                                <button id="kobj-jev-key-delete" class="menu_button kobj-btn kobj-btn-sm kobj-btn-danger" type="button">키 삭제</button>
+                            </div>
+                            <span class="kobj-hint">TypeSafe와 NanoGPT 키는 각각 별도로 저장됩니다.</span>
+                        </div>
+
+                        <div class="kobj-setting-item">
+                            <label for="kobj-jev-model" class="kobj-setting-label">Jev 모델 선택</label>
+                            <div class="kobj-btn-row">
+                                <select id="kobj-jev-model" class="text_pole kobj-select" style="flex: 1; min-width: 180px;">
+                                    <option value="jev-latest">jev-latest</option>
+                                </select>
+                                <button id="kobj-jev-fetch-models" class="menu_button kobj-btn kobj-btn-sm" type="button">모델 불러오기</button>
+                            </div>
+                        </div>
+
                         <div class="kobj-setting-item">
                             <label for="kobj-jev-prompt" class="kobj-setting-label">Jev 판정 지시문 (noul instructions)</label>
-                            <textarea id="kobj-jev-prompt" class="text_pole kobj-textarea" rows="2" placeholder="Has the following scenario/task been completed in the conversation above? [{{task}}]"></textarea>
-                            <span class="kobj-hint">최근 대화(state)를 기준으로 Jev가 noul 확률(0~1)을 계산해 임계값 이상이면 완료 처리합니다. ({{task}} 사용 가능)</span>
+                            <textarea id="kobj-jev-prompt" class="text_pole kobj-textarea" rows="2" placeholder='Determine whether the target scenario/task "[{{task}}]" has been clearly and conclusively fulfilled in the recent roleplay conversation.'></textarea>
+                            <span class="kobj-hint">Jev 판단 전용 모델(noul)에 최적화된 지시문과 판정 강도별 기준(criteria)이 함께 전송됩니다. ({{task}} 사용 가능)</span>
                         </div>
                     </div>
                 </div>
