@@ -468,8 +468,20 @@ async function callModelWithProfileOrDefault(prompt, mode = 'gen') {
         const cm = getContext()?.ConnectionManagerRequestService;
         if (cm && typeof cm.sendRequest === 'function') {
             try {
-                const recentChat = mode === 'check' ? getRecentChatContextText(8) : '';
-                const content = recentChat ? `Recent conversation:\n${recentChat}\n\n${prompt}` : prompt;
+                let content = prompt;
+                if (mode === 'check') {
+                    const recentChat = getRecentChatContextText(8);
+                    if (recentChat) content = `Recent conversation:\n${recentChat}\n\n${prompt}`;
+                } else {
+                    const charCtx = getCharacterContextForGeneration();
+                    const recentChat = getRecentChatContextText(6);
+                    const contextParts = [];
+                    if (charCtx) contextParts.push(`[Character Context]\n${charCtx}`);
+                    if (recentChat) contextParts.push(`[Recent Conversation]\n${recentChat}`);
+                    if (contextParts.length > 0) {
+                        content = `${contextParts.join('\n\n')}\n\n${prompt}`;
+                    }
+                }
                 const maxTokens = mode === 'check' ? 32 : 1024;
                 const result = await cm.sendRequest(profileId, [{ role: 'user', content }], maxTokens);
                 baseText = typeof result === 'string' ? result : (result?.content ?? '');
@@ -2060,8 +2072,21 @@ function onSwipesDecrementInput() {
     saveState();
 }
 
+function getCharacterContextForGeneration() {
+    const ctx = getContext();
+    const char = ctx?.characters?.[ctx?.characterId];
+    if (!char) return '';
+    const parts = [];
+    if (char.name) parts.push(`Character Name: ${char.name}`);
+    if (char.description) parts.push(`Description:\n${char.description}`);
+    if (char.personality) parts.push(`Personality:\n${char.personality}`);
+    if (char.scenario) parts.push(`Scenario:\n${char.scenario}`);
+    return parts.join('\n\n');
+}
+
 function onHideTasksInput() {
-    $('#objective-tasks').prop('hidden', $('#objective-hide-tasks').prop('checked'));
+    const isHidden = $('#objective-hide-tasks').prop('checked');
+    $('#objective-tasks').prop('hidden', isHidden).toggle(!isHidden);
     saveState();
 }
 

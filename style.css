@@ -318,6 +318,10 @@
     gap: 6px;
 }
 
+#objective-tasks[hidden] {
+    display: none !important;
+}
+
 .objective-task-item {
     border-radius: 8px;
     padding: 5px 8px;
