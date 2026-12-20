@@ -1,4 +1,4 @@
-import { chat_metadata, saveSettingsDebounced, is_send_press, extension_prompt_types, extension_prompt_roles } from '../../../../script.js';
+﻿import { chat_metadata, saveSettingsDebounced, is_send_press, extension_prompt_types, extension_prompt_roles } from '../../../../script.js';
 import { getContext, extension_settings, saveMetadataDebounced, renderExtensionTemplateAsync } from '../../../extensions.js';
 import {
     substituteParams,
@@ -128,7 +128,7 @@ function substituteParamsPrompts(content, substituteGlobal) {
 async function generateTasks() {
     const prompt = substituteParamsPrompts(objectivePrompts.createTask, false);
     console.log('Generating tasks for objective with prompt');
-    toastr.info('목표에 맞는 태스크를 생성하고 있습니다...', '잠시만 기다려주세요');
+    toastr.info('목표에 맞는 시나리오를 생성하고 있습니다...', '잠시만 기다려주세요');
     const taskResponse = await generateQuietPrompt(prompt, false, false);
 
     // Clear all existing objective tasks when generating
@@ -157,7 +157,7 @@ async function generateTasks() {
     }
 
     console.info(`Response for Objective: '${currentObjective.description}' was \n'${taskResponse}', \nwhich created tasks \n${JSON.stringify(currentObjective.children.map(v => { return v.toSaveState(); }), null, 2)} `);
-    toastr.success(`${currentObjective.children.length}개의 태스크를 생성했습니다.`, '완료!');
+    toastr.success(`${currentObjective.children.length}개의 시나리오를 생성했습니다.`, '완료!');
 }
 
 // Generate additional tasks without clearing existing ones
@@ -181,7 +181,7 @@ async function generateAdditionalTasks() {
     additionalPrompt = substituteParamsPrompts(additionalPrompt, false);
 
     console.log('Generating additional tasks for objective');
-    toastr.info('추가 태스크를 생성하고 있습니다...', '잠시만 기다려주세요');
+    toastr.info('추가 시나리오를 생성하고 있습니다...', '잠시만 기다려주세요');
 
     const taskResponse = await generateQuietPrompt(additionalPrompt, false, false);
     const initialTaskCount = currentObjective.children.length;
@@ -217,14 +217,14 @@ async function generateAdditionalTasks() {
     }
 
     console.info(`Generated ${newTaskCount} additional tasks for objective: '${currentObjective.description}'`);
-    toastr.success(`${newTaskCount}개의 추가 태스크를 생성했습니다.`, '완료!');
+    toastr.success(`${newTaskCount}개의 추가 시나리오를 생성했습니다.`, '완료!');
 }
 
 async function markTaskCompleted() {
     // Make sure there's a current task
     if (jQuery.isEmptyObject(currentTask)) {
         console.warn('No current task to mark as completed');
-        toastr.warning('완료 처리할 현재 태스크가 없습니다.');
+        toastr.warning('완료 처리할 현재 시나리오가 없습니다.');
         return;
     }
 
@@ -246,7 +246,7 @@ async function markTaskCompleted() {
             setCurrentTask(taskId);
         }
     } else {
-        toastr.info('이미 완료된 태스크입니다.');
+        toastr.info('이미 완료된 시나리오입니다.');
     }
 }
 
@@ -259,7 +259,7 @@ async function checkTaskCompleted() {
     }
 
     // Show toast immediately at the start of the function
-    const toast = toastr.info('태스크 완료 여부를 확인하고 있습니다...', '태스크 확인');
+    const toast = toastr.info('시나리오 완료 여부를 확인하고 있습니다...', '시나리오 확인');
 
     try {
         // Wait for group to finish generating
@@ -296,7 +296,7 @@ async function checkTaskCompleted() {
             // If the task would be completed but duration requirement not met, show a special message
             if (taskResponse.includes('true')) {
                 console.debug(`Task ${currentTask.id} would be completed but duration requirement not met: ${currentTask.elapsedMessages}/${currentTask.duration} messages passed`);
-                toastr.warning(`태스크 조건은 달성되었으나 최소 턴 수(${currentTask.elapsedMessages}/${currentTask.duration})를 채우지 못했습니다.`, '최소 턴 수 미달');
+                toastr.warning(`시나리오 조건은 달성되었으나 최소 턴 수(${currentTask.elapsedMessages}/${currentTask.duration})를 채우지 못했습니다.`, '최소 턴 수 미달');
             }
 
             // Reset counter but don't check completion yet
@@ -326,14 +326,14 @@ async function checkTaskCompleted() {
     if (taskResponse.includes('true')) {
         console.info(`Character determined task '${currentTask.description}' is completed.`);
         currentTask.completeTask();
-        toastr.success(`태스크 "${currentTask.description}" 완료!`, '태스크 완료');
+        toastr.success(`시나리오 "${currentTask.description}" 완료!`, '시나리오 완료');
         return String(true);
     } else if (!(taskResponse.includes('false'))) {
         console.warn(`checkTaskCompleted response did not contain true or false. taskResponse: ${taskResponse}`);
     } else {
         console.debug(`Checked task completion. taskResponse: ${taskResponse}`);
         // Show a toast notification when task is not completed
-        toastr.info(`태스크 "${currentTask.description}"은(는) 아직 완료되지 않았습니다.`, '미완료');
+        toastr.info(`시나리오 "${currentTask.description}"은(는) 아직 완료되지 않았습니다.`, '미완료');
         // If task is not completed, make sure to preserve the highlight
         setCurrentTask(taskId);
     }
@@ -650,9 +650,9 @@ class ObjectiveTask {
                 <div id="objective-task-drag-${this.id}" class="objective-task-button fa-solid fa-grip-vertical fa-fw fa-lg" title="드래그하여 순서 변경"></div>
                 <input id="objective-task-complete-${this.id}" type="checkbox" ${this.completed ? 'checked' : ''}>
                 <span id="objective-task-description-${this.id}" class="text_pole objective-task" contenteditable="true">${this.description}</span>
-                <div id="objective-task-delete-${this.id}" class="objective-task-button fa-solid fa-xmark fa-fw fa-lg" title="태스크 삭제"></div>
-                <div id="objective-task-add-${this.id}" class="objective-task-button fa-solid fa-plus fa-fw fa-lg" title="아래에 태스크 추가"></div>
-                <div id="objective-task-add-branch-${this.id}" class="objective-task-button fa-solid fa-code-fork fa-fw fa-lg" title="하위 태스크로 들어가기"></div>
+                <div id="objective-task-delete-${this.id}" class="objective-task-button fa-solid fa-xmark fa-fw fa-lg" title="시나리오 삭제"></div>
+                <div id="objective-task-add-${this.id}" class="objective-task-button fa-solid fa-plus fa-fw fa-lg" title="아래에 시나리오 추가"></div>
+                <div id="objective-task-add-branch-${this.id}" class="objective-task-button fa-solid fa-code-fork fa-fw fa-lg" title="하위 시나리오로 들어가기"></div>
                 <div id="objective-task-duration-${this.id}" class="objective-task-button fa-solid fa-clock fa-fw fa-lg" title="최소 유지 턴 수 설정"></div>
             </div>
         </div>
@@ -802,7 +802,7 @@ class ObjectiveTask {
         // Check if this task has children
         if (this.children.length > 0) {
             // Ask for confirmation when deleting a task with children
-            const confirmMessage = "이 태스크에 포함된 하위 태스크도 모두 삭제됩니다. 정말 삭제할까요?";
+            const confirmMessage = "이 시나리오에 포함된 하위 시나리오도 모두 삭제됩니다. 정말 삭제할까요?";
             if (!confirm(confirmMessage)) {
                 return;
             }
@@ -827,7 +827,7 @@ class ObjectiveTask {
 
     onAddClick() {
         const addAtIndex = this.getIndex() + 1;
-        currentObjective.addTask('새 태스크', addAtIndex);
+        currentObjective.addTask('새 시나리오', addAtIndex);
         updateUiTaskList();
         saveState();
     }
@@ -839,7 +839,7 @@ class ObjectiveTask {
         // Create the popup HTML
         const popupContent = `
         <div class="objective_duration_modal">
-            <h4>태스크 최소 유지 턴 수 설정</h4>
+            <h4>시나리오 최소 유지 턴 수 설정</h4>
             <div class="objective_block objective_block_control marginBottom10">
                 <label for="task-duration-value-${this.id}">자동 완료 전 최소 메시지(턴) 수:</label>
                 <input id="task-duration-value-${this.id}" type="number" min="0" max="50" value="${this.duration}" class="text_pole widthUnset">
@@ -888,7 +888,7 @@ class ObjectiveTask {
         };
 
         // Show the popup and register the callback for when OK is clicked
-        callGenericPopup(popupContent, POPUP_TYPE.TEXT, '태스크 유지 턴 수 설정', {
+        callGenericPopup(popupContent, POPUP_TYPE.TEXT, '시나리오 유지 턴 수 설정', {
             allowVerticalScrolling: true,
             okButton: '저장',
             onClose: saveDuration
@@ -962,17 +962,17 @@ function onEditPromptClick() {
         <small>현재 세션에서 사용할 프롬프트를 수정합니다. {{objective}}, {{task}} 등 기본 매크로 변수를 사용할 수 있습니다.</small>
         <hr class="m-t-1 m-b-1">
         <div>
-            <label for="objective-prompt-generate">태스크 생성 프롬프트</label>
+            <label for="objective-prompt-generate">시나리오 생성 프롬프트</label>
             <textarea id="objective-prompt-generate" type="text" class="text_pole textarea_compact" rows="6"></textarea>
-            <label for="objective-prompt-additional">추가 태스크 생성 프롬프트</label>
+            <label for="objective-prompt-additional">추가 시나리오 생성 프롬프트</label>
             <textarea id="objective-prompt-additional" type="text" class="text_pole textarea_compact" rows="6"></textarea>
             <label for="objective-prompt-check">완료 여부 체크 프롬프트</label>
             <textarea id="objective-prompt-check" type="text" class="text_pole textarea_compact" rows="6"></textarea>
-            <label for="objective-prompt-extension-prompt">컨텍스트 주입 프롬프트 (현재 태스크)</label>
+            <label for="objective-prompt-extension-prompt">컨텍스트 주입 프롬프트 (현재 시나리오)</label>
             <textarea id="objective-prompt-extension-prompt" type="text" class="text_pole textarea_compact" rows="6"></textarea>
-            <label for="objective-prompt-completed-tasks">완료된 태스크 포함 프롬프트</label>
+            <label for="objective-prompt-completed-tasks">완료된 시나리오 포함 프롬프트</label>
             <textarea id="objective-prompt-completed-tasks" type="text" class="text_pole textarea_compact" rows="6"></textarea>
-            <label for="objective-prompt-upcoming-tasks">예정된 태스크 포함 프롬프트</label>
+            <label for="objective-prompt-upcoming-tasks">예정된 시나리오 포함 프롬프트</label>
             <textarea id="objective-prompt-upcoming-tasks" type="text" class="text_pole textarea_compact" rows="6"></textarea>
         </div>
     </div>`;
@@ -1482,7 +1482,7 @@ function updateUiTaskList() {
     } else {
         // Show button to add tasks if there are none
         $('#objective-tasks').append(`
-        <input id="objective-task-add-first" type="button" class="menu_button kobj-btn" value="첫 태스크 추가">
+        <input id="objective-task-add-first" type="button" class="menu_button kobj-btn" value="첫 시나리오 추가">
         `);
         $('#objective-task-add-first').on('click', () => {
             const newTask = currentObjective.addTask('');
@@ -1585,7 +1585,7 @@ function updateProgressBar() {
         $('#objective-tasks').before(`
             <div id="objective-progress-container" class="flex-container flexColumn marginTop10 marginBottom10">
                 <div class="flex-container flexRow alignItemsCenter">
-                    <div class="flex1 objective-progress-text">진행률: ${completedCount}/${totalCount}개 태스크 (${progressPercent}%)</div>
+                    <div class="flex1 objective-progress-text">진행률: ${completedCount}/${totalCount}개 시나리오 (${progressPercent}%)</div>
                 </div>
                 <div class="progress-bar-container">
                     <div id="objective-progress-bar" class="progress-bar" style="width: ${progressPercent}%"></div>
@@ -1595,7 +1595,7 @@ function updateProgressBar() {
     } else {
         // Update existing progress bar
         $('#objective-progress-container').show();
-        $('#objective-progress-container .flex1').text(`진행률: ${completedCount}/${totalCount}개 태스크 (${progressPercent}%)`);
+        $('#objective-progress-container .flex1').text(`진행률: ${completedCount}/${totalCount}개 시나리오 (${progressPercent}%)`);
         $('#objective-progress-bar').css('width', `${progressPercent}%`);
     }
 }
@@ -1659,7 +1659,7 @@ function onClearTasksClick() {
         updateUiTaskList();
         setCurrentTask();
         saveState();
-        toastr.success('모든 태스크가 초기화되었습니다.');
+        toastr.success('모든 시나리오가 초기화되었습니다.');
     }
 }
 
@@ -1838,6 +1838,11 @@ function loadSettings() {
     $('#objective-injection-frequency').val(chat_metadata.objective.injectionFrequency);
     $('#objective-swipes-decrement').prop('checked', chat_metadata.objective.swipesDecrement);
 
+    if (extension_settings.objective.showChatbarIcon === undefined) {
+        extension_settings.objective.showChatbarIcon = true;
+    }
+    $('#kobj-show-chatbar-icon').prop('checked', extension_settings.objective.showChatbarIcon);
+    updateChatbarIconVisibility();
     // Set the task show/hide state from settings
     if (chat_metadata.objective.hideTasks) {
         $('#objective-tasks').hide();
@@ -1887,18 +1892,41 @@ function addManualTaskCheckUi() {
     container.append(`
         <div id="objective-task-manual-check-menu-item" class="list-group-item flex-container flexGap5">
             <div id="objective-task-manual-check" class="extensionsMenuExtensionButton fa-regular fa-square-check"></div>
-            수동 태스크 완료 체크
+            수동 시나리오 완료 체크
         </div>`);
     container.append(`
         <div id="objective-task-complete-current-menu-item" class="list-group-item flex-container flexGap5">
             <div id="objective-task-complete-current" class="extensionsMenuExtensionButton fa-regular fa-list-check"></div>
-            현재 태스크 완료 처리
+            현재 시나리오 완료 처리
         </div>`);
     $('#kobj-open-menu-item').attr('title', '시나리오달성기(SuperDuperObjective) 팝업 창을 엽니다.').on('click', () => openSuperDuperPopup());
-    $('#objective-task-manual-check-menu-item').attr('title', 'AI에게 현재 태스크가 완료되었는지 확인시킵니다.').on('click', checkTaskCompleted);
-    $('#objective-task-complete-current-menu-item').attr('title', '현재 진행 중인 태스크를 즉시 완료 처리합니다.').on('click', markTaskCompleted);
+    $('#objective-task-manual-check-menu-item').attr('title', 'AI에게 현재 시나리오가 완료되었는지 확인시킵니다.').on('click', checkTaskCompleted);
+    $('#objective-task-complete-current-menu-item').attr('title', '현재 진행 중인 시나리오를 즉시 완료 처리합니다.').on('click', markTaskCompleted);
 }
 
+function addChatbarIconUi() {
+    if ($('#kobj-chatbar-btn').length > 0) return;
+    const leftSendForm = $('#leftSendForm');
+    if (leftSendForm.length === 0) return;
+    leftSendForm.append(`
+        <div id="kobj-chatbar-btn" class="interactable kobj-chatbar-btn" title="시나리오달성기 열기">
+            ${KOBJ_PIXEL_ICON}
+        </div>
+    `);
+    $('#kobj-chatbar-btn').on('click', () => doPopout());
+    updateChatbarIconVisibility();
+}
+
+function updateChatbarIconVisibility() {
+    const show = extension_settings.objective?.showChatbarIcon !== false;
+    $('#kobj-chatbar-btn').toggle(show);
+}
+
+function onShowChatbarIconInput() {
+    extension_settings.objective.showChatbarIcon = $('#kobj-show-chatbar-icon').prop('checked');
+    updateChatbarIconVisibility();
+    saveSettingsDebounced();
+}
 function openSuperDuperPopup() {
     const overlay = $('#kobj-popup-overlay');
     if (overlay.length === 0) return;
@@ -1944,11 +1972,11 @@ function onManageTemplatesClick() {
     popupText += `
     <div class="objective_templates_modal">
         <div class="objective_prompt_block justifyCenter">
-            <label for="objective-template-select">태스크 템플릿</label>
+            <label for="objective-template-select">시나리오 템플릿</label>
             <select id="objective-template-select" class="text_pole"><select>
         </div>
         <div class="objective_prompt_block justifyCenter">
-            <input id="objective-template-save" class="menu_button" type="submit" value="현재 태스크를 템플릿으로 저장" />
+            <input id="objective-template-save" class="menu_button" type="submit" value="현재 시나리오를 템플릿으로 저장" />
             <input id="objective-template-load" class="menu_button" type="submit" value="템플릿 불러오기" />
             <input id="objective-template-delete" class="menu_button" type="submit" value="템플릿 삭제" />
         </div>
@@ -1957,7 +1985,7 @@ function onManageTemplatesClick() {
             <input id="objective-template-import" class="menu_button" type="submit" value="템플릿 가져오기" />
         </div>
         <hr class="m-t-1 m-b-1">
-        <small>현재 태스크 구조를 템플릿으로 저장해 나중에 다시 쓸 수 있습니다. 완료 여부는 제외되고 태스크와 하위 태스크 구조만 저장됩니다.</small>
+        <small>현재 시나리오 구조를 템플릿으로 저장해 나중에 다시 쓸 수 있습니다. 완료 여부는 제외되고 시나리오와 하위 시나리오 구조만 저장됩니다.</small>
         <hr class="m-t-1 m-b-1">
         <div id="objective-template-preview" class="objective_template_preview">
             <p>미리볼 템플릿을 선택하세요.</p>
@@ -1989,7 +2017,7 @@ function onManageTemplatesClick() {
 // Save current tasks as a template
 async function saveTaskTemplate() {
     if (!currentObjective || currentObjective.children.length === 0) {
-        toastr.warning('템플릿으로 저장할 태스크가 없습니다.');
+        toastr.warning('템플릿으로 저장할 시나리오가 없습니다.');
         return;
     }
 
@@ -2043,7 +2071,7 @@ async function loadTaskTemplate() {
     // Confirm if current tasks exist
     if (currentObjective.children.length > 0) {
         const confirmation = await Popup.show.confirm(
-            '현재 태스크 목록을 덮어씁니다. 계속할까요?',
+            '현재 시나리오 목록을 덮어씁니다. 계속할까요?',
             null
         );
 
@@ -2320,16 +2348,16 @@ function showStatistics() {
     // Create statistics popup
     const popupText = `
     <div class="objective_statistics_modal">
-        <h3 class="stats-header">태스크 통계</h3>
+        <h3 class="stats-header">시나리오 통계</h3>
         
         <div class="stats-container">
             <div class="stats-section justifyCenter">
                 <h4 class="stats-section-header">현재 목표</h4>
                 <div class="stats-grid">
-                    <div class="stats-label">전체 태스크:</div>
+                    <div class="stats-label">전체 시나리오:</div>
                     <div class="stats-value">${totalTasks}</div>
                     
-                    <div class="stats-label">완료된 태스크:</div>
+                    <div class="stats-label">완료된 시나리오:</div>
                     <div class="stats-value">${completedTasks}</div>
                     
                     <div class="stats-label">달성률:</div>
@@ -2340,7 +2368,7 @@ function showStatistics() {
             <div class="stats-section justifyCenter">
                 <h4 class="stats-section-header">현재 채팅 통계</h4>
                 <div class="stats-grid">
-                    <div class="stats-label">완료한 태스크:</div>
+                    <div class="stats-label">완료한 시나리오:</div>
                     <div class="stats-value">${chat_metadata.objective.statistics.tasksCompleted}</div>
                     
                     <div class="stats-label">달성한 목표:</div>
@@ -2354,14 +2382,14 @@ function showStatistics() {
             <div class="stats-section justifyCenter">
                 <h4 class="stats-section-header">전체 누적 통계</h4>
                 <div class="stats-grid">
-                    <div class="stats-label">총 완료 태스크:</div>
+                    <div class="stats-label">총 완료 시나리오:</div>
                     <div class="stats-value">${extension_settings.objective.globalStatistics.tasksCompleted}</div>
                     
                     <div class="stats-label">총 달성 목표:</div>
                     <div class="stats-value">${extension_settings.objective.globalStatistics.objectivesCompleted}</div>
                     
                     
-                    <div class="stats-label">총 생성 태스크:</div>
+                    <div class="stats-label">총 생성 시나리오:</div>
                     <div class="stats-value">${extension_settings.objective.globalStatistics.tasksCreated}</div>
                     
                     <div class="stats-label">마지막 완료 시각:</div>
@@ -2385,7 +2413,7 @@ function showStatistics() {
 function generateCompletionHistoryHtml() {
     if (!chat_metadata.objective.completionHistory ||
         chat_metadata.objective.completionHistory.length === 0) {
-        return '<p>아직 완료된 태스크가 없습니다.</p>';
+        return '<p>아직 완료된 시나리오가 없습니다.</p>';
     }
 
     // Get last 10 completed tasks, most recent first
@@ -2448,7 +2476,7 @@ function countCompletedTasks(task) {
 // Export tasks to JSON file
 async function exportTasks() {
     if (!currentObjective || currentObjective.children.length === 0) {
-        toastr.warning('내보낼 태스크가 없습니다.');
+        toastr.warning('내보낼 시나리오가 없습니다.');
         return;
     }
 
@@ -2502,7 +2530,7 @@ async function exportTasks() {
         URL.revokeObjectURL(url);
     }, 100);
 
-    toastr.success(`태스크를 "${filename}"(으)로 내보냈습니다.`);
+    toastr.success(`시나리오를 "${filename}"(으)로 내보냈습니다.`);
 }
 
 // Import tasks from JSON file
@@ -2524,13 +2552,13 @@ async function importTasks() {
 
             // Validate import data
             if (!importData.tasks || !Array.isArray(importData.tasks)) {
-                throw new Error('올바르지 않은 태스크 파일 형식입니다.');
+                throw new Error('올바르지 않은 시나리오 파일 형식입니다.');
             }
 
             // Confirm if current tasks exist
             if (currentObjective.children.length > 0) {
                 const confirmation = await Popup.show.confirm(
-                    '현재 태스크 목록을 덮어씁니다. 계속할까요?',
+                    '현재 시나리오 목록을 덮어씁니다. 계속할까요?',
                     null
                 );
 
@@ -2566,11 +2594,11 @@ async function importTasks() {
             setCurrentTask();
             saveState();
 
-            toastr.success('태스크를 가져왔습니다.');
+            toastr.success('시나리오를 가져왔습니다.');
 
         } catch (error) {
             console.error('Import error:', error);
-            toastr.error('태스크 가져오기 실패: ' + error.message);
+            toastr.error('시나리오 가져오기 실패: ' + error.message);
         }
     };
 
@@ -2821,7 +2849,7 @@ async function onPurgeCompletedTasksClick() {
     }
 
     // Ask for confirmation before purging
-    const confirmation = await Popup.show.confirm('최근 완료된 태스크 기록을 모두 비울까요?', null);
+    const confirmation = await Popup.show.confirm('최근 완료된 시나리오 기록을 모두 비울까요?', null);
 
     if (!confirmation) {
         return;
@@ -2837,24 +2865,24 @@ async function onPurgeCompletedTasksClick() {
     setCurrentTask();
     saveState();
 
-    toastr.success('최근 완료된 태스크 기록을 비웠습니다.');
+    toastr.success('최근 완료된 시나리오 기록을 비웠습니다.');
 }
 
 // Show recently completed tasks in a popup
 function showRecentlyCompletedTasks() {
     if (recentlyCompletedTasks.length === 0) {
-        toastr.info('최근 완료된 태스크가 없습니다.');
+        toastr.info('최근 완료된 시나리오가 없습니다.');
         return;
     }
 
     let popupText = `
     <div class="objective_statistics_modal">
-        <h3 class="stats-header">최근 완료된 태스크</h3>
+        <h3 class="stats-header">최근 완료된 시나리오</h3>
         
         <div class="stats-container">
             <div class="stats-section">
                 <h4 class="stats-section-header">완료 기록</h4>
-                <p>"최근 완료된 태스크를 프롬프트에 포함" 설정이 켜져 있을 때 AI 컨텍스트에 함께 전달됩니다.</p>
+                <p>"최근 완료된 시나리오를 프롬프트에 포함" 설정이 켜져 있을 때 AI 컨텍스트에 함께 전달됩니다.</p>
                 
                 <div class="objective_completion_history">
                     <ul class="objective_history_list">`;
@@ -2936,15 +2964,13 @@ jQuery(async () => {
     // CSS styles are now defined in style.css
 
     addManualTaskCheckUi();
-    const getContainer = () => $(document.getElementById('objective_container') ?? document.getElementById('extensions_settings'));
-    getContainer().append(settingsHtml);
-
-    // 팝업 오버레이를 body로 이동해 전체 화면 중앙에 깔끔하게 표시
-    $('#kobj-popup-overlay').appendTo('body');
+    addChatbarIconUi();
+    $('body').append(settingsHtml);
 
     $(document).on('click', '#kobj-popup-close', closeSuperDuperPopup);
     $(document).on('click', '#kobj-settings-toggle', () => toggleSettingsView());
     $(document).on('click', '#kobj-manual-check-btn', checkTaskCompleted);
+    $(document).on('change', '#kobj-show-chatbar-icon', onShowChatbarIconInput);
     $(document).on('click', '#kobj-popup-overlay', function (e) {
         if (e.target === this) {
             closeSuperDuperPopup();
@@ -3048,7 +3074,7 @@ jQuery(async () => {
     SlashCommandParser.addCommandObject(SlashCommand.fromProps({
         name: 'taskcheck',
         callback: checkTaskCompleted,
-        helpString: '현재 태스크가 완료되었는지 AI로 확인합니다',
+        helpString: '현재 시나리오가 완료되었는지 AI로 확인합니다',
         returns: 'true or false',
     }));
 
@@ -3191,12 +3217,12 @@ function onUpcomingTasksCountInput() {
 async function onPurgeUpcomingTasksClick() {
     // If there are no tasks to purge, just show a message
     if (upcomingTasks.length === 0) {
-        toastr.info('비울 예정된 태스크가 없습니다.');
+        toastr.info('비울 예정된 시나리오가 없습니다.');
         return;
     }
 
     // Ask for confirmation before purging
-    const confirmation = await Popup.show.confirm('예정된 태스크 목록을 모두 비울까요?', null);
+    const confirmation = await Popup.show.confirm('예정된 시나리오 목록을 모두 비울까요?', null);
 
     if (!confirmation) {
         return;
@@ -3212,24 +3238,24 @@ async function onPurgeUpcomingTasksClick() {
     setCurrentTask();
     saveState();
 
-    toastr.success('예정된 태스크 목록을 비웠습니다.');
+    toastr.success('예정된 시나리오 목록을 비웠습니다.');
 }
 
 // Show upcoming tasks in a popup
 function showUpcomingTasks() {
     if (upcomingTasks.length === 0) {
-        toastr.info('예정된 태스크가 없습니다.');
+        toastr.info('예정된 시나리오가 없습니다.');
         return;
     }
 
     let popupText = `
     <div class="objective_statistics_modal">
-        <h3 class="stats-header">예정된 다음 태스크</h3>
+        <h3 class="stats-header">예정된 다음 시나리오</h3>
         
         <div class="stats-container">
             <div class="stats-section">
-                <h4 class="stats-section-header">대기 중인 태스크 목록</h4>
-                <p>"예정된(다음) 태스크를 프롬프트에 포함" 설정이 켜져 있을 때 AI 컨텍스트에 함께 전달됩니다.</p>
+                <h4 class="stats-section-header">대기 중인 시나리오 목록</h4>
+                <p>"예정된(다음) 시나리오를 프롬프트에 포함" 설정이 켜져 있을 때 AI 컨텍스트에 함께 전달됩니다.</p>
                 
                 <div class="objective_completion_history">
                     <ul class="objective_history_list">`;
@@ -3250,7 +3276,7 @@ function showUpcomingTasks() {
                 <h4 class="stats-section-header">관리</h4>
                 <p>목록을 비우면 프롬프트 컨텍스트에서도 제거됩니다.</p>
                 <div class="flex-container justifyCenter marginTop10">
-                    <button id="upcoming-tasks-purge" class="menu_button">예정된 태스크 모두 비우기</button>
+                    <button id="upcoming-tasks-purge" class="menu_button">예정된 시나리오 모두 비우기</button>
                 </div>
             </div>
         </div>

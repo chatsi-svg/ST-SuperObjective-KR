@@ -95,6 +95,26 @@
     justify-content: center;
 }
 
+/* 채팅 입력창 도트 아이콘 버튼 */
+.kobj-chatbar-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 6px;
+    cursor: pointer;
+    color: var(--SmartThemeBodyColor, currentColor);
+    opacity: 0.78;
+    transition: opacity 0.15s ease, background-color 0.15s ease;
+    flex-shrink: 0;
+}
+
+.kobj-chatbar-btn:hover {
+    opacity: 1;
+    background: var(--black30a, rgba(0, 0, 0, 0.2));
+}
+
 .kobj-title {
     font-size: 16px;
     font-weight: 700;
