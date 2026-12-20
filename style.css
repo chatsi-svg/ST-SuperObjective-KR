@@ -44,8 +44,9 @@
     padding: 16px;
 }
 
-/* 팝업 본체 (깔끔한 화이트 · 연회색 톤) */
+/* 팝업 본체 (깔끔한 화이트 · 연회색 톤 + 사용자 폰트 스케일 연동) */
 .kobj-popup {
+    --kobj-font-scale: 1;
     width: min(680px, 94vw);
     max-height: 86vh;
     display: flex;
@@ -56,7 +57,7 @@
     border-radius: 12px;
     box-shadow: 0 16px 44px rgba(0, 0, 0, 0.18);
     overflow: hidden;
-    font-size: 14px;
+    font-size: calc(14px * var(--kobj-font-scale));
     line-height: 1.45;
 }
 
@@ -206,7 +207,7 @@
 }
 
 .kobj-title {
-    font-size: 16px;
+    font-size: calc(16px * var(--kobj-font-scale));
     font-weight: 700;
     letter-spacing: -0.2px;
     white-space: nowrap;
@@ -306,7 +307,7 @@
 
 .kobj-label,
 .kobj-section-title {
-    font-size: 14px;
+    font-size: calc(14px * var(--kobj-font-scale));
     font-weight: 700;
     color: #1f2328;
     margin: 0;
@@ -320,16 +321,16 @@
 
 .kobj-textarea {
     width: 100%;
-    min-height: 76px;
-    font-size: 14px;
+    min-height: 72px;
+    font-size: calc(14px * var(--kobj-font-scale));
     line-height: 1.5;
-    padding: 10px 12px;
+    padding: 9px 11px;
     border-radius: 8px;
     resize: vertical;
     box-sizing: border-box;
 }
 
-/* 버튼 가로 정렬 고정 (세로 깨짐 방지) */
+/* 버튼 가로 정렬 고정 (세로 깨짐 방지 + 폰트 축소 시에도 최소 크기 유지) */
 .kobj-btn-row {
     display: flex;
     flex-wrap: wrap;
@@ -341,6 +342,7 @@
 .kobj-btn {
     width: auto !important;
     min-width: fit-content;
+    min-height: 30px;
     white-space: nowrap !important;
     word-break: keep-all !important;
     flex-shrink: 0;
@@ -348,8 +350,8 @@
     align-items: center;
     justify-content: center;
     gap: 6px;
-    padding: 7px 13px;
-    font-size: 13.5px;
+    padding: clamp(5px, calc(7px * var(--kobj-font-scale)), 7px) clamp(10px, calc(13px * var(--kobj-font-scale)), 13px);
+    font-size: clamp(11.5px, calc(13.5px * var(--kobj-font-scale)), 13.5px);
     font-weight: 500;
     line-height: 1.25;
     border-radius: 7px;
@@ -357,8 +359,9 @@
 }
 
 .kobj-btn-sm {
-    padding: 5px 11px !important;
-    font-size: 13px !important;
+    min-height: 28px !important;
+    padding: clamp(4px, calc(5px * var(--kobj-font-scale)), 5px) clamp(9px, calc(11px * var(--kobj-font-scale)), 11px) !important;
+    font-size: clamp(11px, calc(13px * var(--kobj-font-scale)), 13px) !important;
 }
 
 .kobj-btn-danger:hover {
@@ -436,7 +439,7 @@
 .objective-task {
     flex: 1;
     min-width: 0;
-    font-size: 14px;
+    font-size: calc(14px * var(--kobj-font-scale));
     line-height: 1.45;
     padding: 6px 10px;
     border: 1px solid transparent;
@@ -449,7 +452,7 @@
     border: 1.5px solid #3b6fd8 !important;
     background-color: #eaf2ff !important;
     color: #0f172a !important;
-    font-size: 15px !important;
+    font-size: calc(15px * var(--kobj-font-scale)) !important;
     font-weight: 700 !important;
     box-shadow: 0 0 0 2px rgba(59, 111, 216, 0.14);
 }
@@ -1245,4 +1248,132 @@ dialog.popup:has(.objective_duration_modal) .popup-controls,
 
 .objective_duration_modal .menu_button {
     margin-right: 5px;
+}
+
+/* =========================================
+   모바일 전용 반응형 최적화 (PC 영향 없음)
+   ========================================= */
+@media (max-width: 640px) {
+    .kobj-popup-overlay {
+        padding: 8px;
+    }
+
+    .kobj-popup {
+        width: 96vw;
+        max-height: 90vh;
+        border-radius: 10px;
+        font-size: calc(12.5px * var(--kobj-font-scale));
+    }
+
+    .kobj-header {
+        padding: 9px 12px;
+    }
+
+    .kobj-title {
+        font-size: calc(14.5px * var(--kobj-font-scale));
+    }
+
+    .kobj-body {
+        padding: 10px;
+        gap: 10px;
+    }
+
+    .kobj-view {
+        gap: 10px;
+    }
+
+    .kobj-card {
+        padding: 10px;
+        gap: 8px;
+    }
+
+    .kobj-label,
+    .kobj-section-title,
+    .kobj-setting-label {
+        font-size: calc(12.5px * var(--kobj-font-scale));
+    }
+
+    .kobj-textarea {
+        min-height: 60px;
+        padding: 7px 9px;
+        font-size: calc(12.5px * var(--kobj-font-scale));
+    }
+
+    .kobj-hint {
+        font-size: calc(11.5px * var(--kobj-font-scale));
+    }
+
+    .kobj-chip {
+        padding: 3px 8px;
+        font-size: calc(11.5px * var(--kobj-font-scale));
+    }
+
+    /* 모바일 시나리오 줄 2단 배치: 위 줄 전체 폭 텍스트, 아래 줄 컴팩트 액션 아이콘 */
+    .objective-task-item {
+        padding: 6px 7px;
+    }
+
+    .objective-task-item .checkbox_label {
+        flex-wrap: wrap;
+        gap: 5px 6px;
+        align-items: center;
+    }
+
+    .objective-task-item .checkbox_label > input[type="checkbox"] {
+        order: 1;
+        flex-shrink: 0;
+    }
+
+    .objective-task-item .checkbox_label > .kobj-sub-prefix {
+        order: 0;
+        font-size: 12px;
+    }
+
+    .objective-task-item .checkbox_label > .objective-task {
+        order: 2;
+        flex: 1 1 calc(100% - 42px);
+        font-size: calc(12.5px * var(--kobj-font-scale));
+        padding: 4px 7px;
+        line-height: 1.4;
+    }
+
+    .objective-task-item .checkbox_label > .objective-task-highlight {
+        font-size: calc(13.5px * var(--kobj-font-scale)) !important;
+    }
+
+    .objective-task-item .checkbox_label > .objective-task-button,
+    .objective-task-item .checkbox_label > .kobj-sub-toggle {
+        order: 3;
+        font-size: 13px;
+        padding: 3px 5px;
+    }
+
+    .objective-task-item .checkbox_label > [id^=objective-task-drag-] {
+        order: 3;
+        margin-left: auto;
+    }
+
+    .kobj-subtasks-preview {
+        margin-left: 14px;
+        padding-left: 8px;
+    }
+
+    .kobj-subtask-row {
+        font-size: calc(12px * var(--kobj-font-scale));
+        padding: 4px 6px;
+    }
+
+    .kobj-active-check-bar {
+        padding: 7px 9px;
+        gap: 6px;
+    }
+
+    .kobj-counter-text {
+        font-size: calc(12px * var(--kobj-font-scale));
+    }
+
+    .kobj-expand-all-btn {
+        padding: 6px 8px;
+        font-size: calc(12px * var(--kobj-font-scale));
+    }
 }

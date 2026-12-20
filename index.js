@@ -36,49 +36,81 @@ let injectionCounter = 0;
 let isTranslatedView = false;
 const translationCache = new Map();
 
+async function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+        return await fetch(url, { ...options, signal: controller.signal });
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+function extractTranslatedText(data) {
+    if (!data) return '';
+    if (typeof data === 'string') return data.trim();
+    if (Array.isArray(data)) {
+        if (typeof data[0] === 'string') return data[0].trim();
+        if (Array.isArray(data[0])) {
+            return data[0].map(part => (Array.isArray(part) ? (part[0] || '') : '')).join('').trim();
+        }
+    }
+    if (typeof data === 'object') {
+        if (typeof data.text === 'string') return data.text.trim();
+        if (Array.isArray(data.text) && typeof data.text[0] === 'string') return data.text[0].trim();
+        if (typeof data.translation === 'string') return data.translation.trim();
+        if (typeof data.translatedText === 'string') return data.translatedText.trim();
+    }
+    return '';
+}
+
 async function translateTextToKorean(text) {
     const trimmed = (text || '').trim();
-    if (!trimmed) return text;
+    if (!trimmed) return { ok: true, text: trimmed };
     if (translationCache.has(trimmed)) {
-        return translationCache.get(trimmed);
+        return { ok: true, text: translationCache.get(trimmed) };
     }
 
-    // 1순위: 실리태번 내장 구글 번역 API (/api/translate/google)
-    try {
-        const res = await fetch('/api/translate/google', {
-            method: 'POST',
-            headers: getRequestHeaders(),
-            body: JSON.stringify({ text: [trimmed], lang: 'ko' }),
-        });
-        if (res.ok) {
-            const data = await res.json();
-            const translated = Array.isArray(data) ? data[0] : (typeof data === 'string' ? data : '');
-            if (translated) {
-                translationCache.set(trimmed, translated);
-                return translated;
+    // 1순위: 실리태번 내장 구글 번역 API (/api/translate/google) — 문자열/배열 형식 순차 시도
+    for (const payload of [{ text: trimmed, lang: 'ko' }, { text: [trimmed], lang: 'ko' }]) {
+        try {
+            const res = await fetchWithTimeout('/api/translate/google', {
+                method: 'POST',
+                headers: { ...getRequestHeaders(), 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+            }, 8000);
+            if (res.ok) {
+                const rawText = await res.text();
+                let parsed = rawText;
+                try { parsed = JSON.parse(rawText); } catch { /* plain text response */ }
+                const translated = extractTranslatedText(parsed);
+                if (translated) {
+                    translationCache.set(trimmed, translated);
+                    return { ok: true, text: translated };
+                }
             }
+        } catch (err) {
+            console.debug('[SuperDuperObjective] /api/translate/google attempt failed:', err);
         }
-    } catch (err) {
-        console.debug('[SuperDuperObjective] /api/translate/google fallback:', err);
     }
 
     // 2순위: 구글 번역 공개 gtx 엔드포인트 폴백
     try {
         const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=ko&dt=t&q=${encodeURIComponent(trimmed)}`;
-        const res = await fetch(url);
+        const res = await fetchWithTimeout(url, {}, 8000);
         if (res.ok) {
             const data = await res.json();
-            const translated = Array.isArray(data?.[0]) ? data[0].map(part => part?.[0] || '').join('') : '';
+            const translated = extractTranslatedText(data);
             if (translated) {
                 translationCache.set(trimmed, translated);
-                return translated;
+                return { ok: true, text: translated };
             }
         }
     } catch (err) {
-        console.error('[SuperDuperObjective] Google translate error:', err);
+        console.error('[SuperDuperObjective] Google translate fallback error:', err);
     }
 
-    return trimmed;
+    return { ok: false, text: trimmed };
 }
 
 async function applyTranslationView() {
@@ -112,36 +144,54 @@ async function applyTranslationView() {
     }
 
     // 번역 보기 ON: 원문은 그대로 두고 화면 텍스트만 한국어로 덮어씌움 (인라인 하위 포함)
-    toastr.info('시나리오 목록을 한국어로 번역하는 중...');
-    const work = [];
-    for (const task of currentObjective.children) {
-        work.push((async () => {
-            const span = $(`#objective-task-description-${task.id}`);
-            if (span.length) {
-                const ko = await translateTextToKorean(task.description);
-                if (isTranslatedView) {
-                    span.text(ko)
-                        .attr('contenteditable', 'false')
-                        .attr('title', `원문: ${task.description}`)
-                        .addClass('kobj-translated-task');
+    const loadingToast = toastr.info('시나리오 목록을 한국어로 번역하는 중...');
+    let successCount = 0;
+    let totalCount = 0;
+    try {
+        const work = [];
+        for (const task of currentObjective.children) {
+            work.push((async () => {
+                const span = $(`#objective-task-description-${task.id}`);
+                if (span.length && task.description) {
+                    totalCount++;
+                    const result = await translateTextToKorean(task.description);
+                    if (result.ok) successCount++;
+                    if (isTranslatedView) {
+                        span.text(result.text)
+                            .attr('contenteditable', 'false')
+                            .attr('title', `원문: ${task.description}`)
+                            .addClass('kobj-translated-task');
+                    }
+                }
+            })());
+            if (task.children && task.children.length > 0) {
+                for (const child of task.children) {
+                    work.push((async () => {
+                        const subSpan = $(`#objective-task-sublist-${task.id} [data-subtask-id="${child.id}"]`);
+                        if (subSpan.length && child.description) {
+                            totalCount++;
+                            const result = await translateTextToKorean(child.description);
+                            if (result.ok) successCount++;
+                            if (isTranslatedView) {
+                                subSpan.text(result.text).attr('title', `원문: ${child.description}`);
+                            }
+                        }
+                    })());
                 }
             }
-        })());
-        if (task.children && task.children.length > 0) {
-            for (const child of task.children) {
-                work.push((async () => {
-                    const subSpan = $(`#objective-task-sublist-${task.id} [data-subtask-id="${child.id}"]`);
-                    if (subSpan.length && child.description) {
-                        const ko = await translateTextToKorean(child.description);
-                        if (isTranslatedView) {
-                            subSpan.text(ko).attr('title', `원문: ${child.description}`);
-                        }
-                    }
-                })());
-            }
+        }
+        await Promise.all(work);
+    } finally {
+        toastr.clear(loadingToast);
+    }
+
+    if (isTranslatedView && totalCount > 0) {
+        if (successCount === 0) {
+            toastr.warning('번역 요청에 실패했습니다. 네트워크 또는 실리태번 번역 API 상태를 확인해 주세요.');
+        } else {
+            toastr.success('한국어 번역 보기가 적용되었습니다.');
         }
     }
-    await Promise.all(work);
 }
 
 async function toggleTranslateTasksView() {
@@ -2727,6 +2777,7 @@ function loadSettings() {
     }
     $('#kobj-show-chatbar-icon').prop('checked', extension_settings.objective.showChatbarIcon);
     updateChatbarIconVisibility();
+    applyFontScale();
     populateConnectionProfiles();
     renderGenRefChips();
 
@@ -2913,6 +2964,14 @@ function addChatbarIconUi() {
     $('#kobj-chatbar-btn').on('click', (e) => toggleQuickPopover(e));
     updateChatbarIconVisibility();
     updateChatbarBadge();
+}
+
+function applyFontScale() {
+    const pct = Number(extension_settings.objective?.fontScale) || 100;
+    const clamped = Math.max(75, Math.min(100, pct));
+    $('#kobj-font-scale').val(clamped);
+    $('#kobj-font-scale-val').text(`${clamped}%`);
+    $('#kobj-popup').css('--kobj-font-scale', String(clamped / 100));
 }
 
 function updateChatbarIconVisibility() {
@@ -4030,6 +4089,12 @@ jQuery(async () => {
     $(document).on('click', '#kobj-translate-btn', toggleTranslateTasksView);
     $(document).on('click', '#kobj-manual-check-btn', checkTaskCompleted);
     $(document).on('change', '#kobj-show-chatbar-icon', onShowChatbarIconInput);
+    $(document).on('input change', '#kobj-font-scale', function () {
+        const val = parseInt(String($(this).val()), 10);
+        extension_settings.objective.fontScale = (!isNaN(val) && val >= 75 && val <= 100) ? val : 100;
+        applyFontScale();
+        saveSettingsDebounced();
+    });
     $(document).on('change', '#kobj-gen-profile', function () {
         extension_settings.objective.genProfileId = String($(this).val() || '');
         saveSettingsDebounced();
