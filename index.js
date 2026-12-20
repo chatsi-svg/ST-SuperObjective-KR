@@ -226,20 +226,18 @@ function getRecentChatContextText(maxMessages = 8) {
         .join('\n');
 }
 
-const DEFAULT_JEV_PROMPT = 'Determine whether the target scenario/task "[{{task}}]" has been clearly and conclusively fulfilled in the recent roleplay conversation.';
-
 const JEV_PROVIDERS = {
     typesafe: {
         label: 'TypeSafe AI',
         modelsUrl: 'https://api.typesafe.ai/v1/models',
         decideUrl: 'https://api.typesafe.ai/v1/systemone',
-        defaultModels: ['jev-latest'],
+        defaultModels: ['jev-latest', 'jev-1.16.0'],
     },
     nanogpt: {
         label: 'NanoGPT',
         modelsUrl: 'https://nano-gpt.com/api/v1/models',
         decideUrl: 'https://nano-gpt.com/api/v1/systemone',
-        defaultModels: ['jev-latest', 'typesafe/jev-latest'],
+        defaultModels: ['jev-latest', 'typesafe/jev-latest', 'jev-1.16.0'],
     },
 };
 
@@ -247,29 +245,56 @@ const JEV_STRICTNESS = {
     strict: {
         label: '엄격',
         threshold: 0.80,
+        instructions: 'Strictly audit whether the narrative objective "[{{task}}]" has been 100% concluded with explicit on-screen action and clear resolution—not merely planned, promised, or partially started.',
         criteria: {
-            true: 'The scenario/task has been completely and explicitly finished with clear narrative resolution, not merely started, planned, or implied.',
-            false: 'The scenario/task is still in progress, only partially done, merely discussed/planned, or has not yet reached full resolution.',
+            true: 'The objective has been completely and explicitly finished on-screen with unambiguous narrative closure.',
+            false: 'The objective is still in progress, only partially done, merely discussed/planned, interrupted, or lacks full resolution.',
         },
     },
     balanced: {
         label: '균형',
         threshold: 0.65,
         soloThreshold: 0.85,
+        instructions: 'Evaluate whether the core milestone of "[{{task}}]" has been meaningfully accomplished in the recent roleplay so the story can naturally advance to the next beat.',
         criteria: {
-            true: 'The core goal of the scenario/task has been achieved in the conversation and the scene is ready to move forward.',
+            true: 'The core goal of the objective has been achieved in the conversation and the scene is ready to move forward.',
             false: 'The core goal has not been achieved yet or is still actively unfolding in the scene.',
         },
     },
     lenient: {
         label: '느슨',
         threshold: 0.50,
+        instructions: 'Check whether the story has sufficiently addressed, satisfied, or organically moved past the beat "[{{task}}]" without needing to linger on it further.',
         criteria: {
-            true: 'The scenario/task has been substantially addressed, resolved, or naturally transitioned past in the conversation.',
-            false: 'The scenario/task has not been addressed or accomplished yet.',
+            true: 'The objective has been substantially addressed, resolved, or naturally transitioned past in the conversation.',
+            false: 'The objective has not been addressed or accomplished yet.',
         },
     },
 };
+
+const DEFAULT_JEV_PROMPT = JEV_STRICTNESS.balanced.instructions;
+
+async function jevFetch(url, options = {}) {
+    // 1순위: 직접 호출 시도
+    try {
+        return await fetch(url, options);
+    } catch (directErr) {
+        console.debug('[SuperDuperObjective] Direct fetch blocked (likely CORS), trying SillyTavern /proxy:', directErr);
+    }
+
+    // 2순위: 실리태번 내장 CORS 프록시(/proxy/<url>) 폴백
+    const proxyUrl = `/proxy/${encodeURIComponent(url)}`;
+    const stHeaders = typeof getRequestHeaders === 'function' ? getRequestHeaders() : {};
+    const mergedHeaders = { ...stHeaders, ...(options.headers || {}) };
+    const proxyRes = await fetch(proxyUrl, {
+        ...options,
+        headers: mergedHeaders,
+    });
+    if (proxyRes.status === 404 || proxyRes.status === 403) {
+        throw new Error('CORS 차단됨 (실리태번 config.yaml에서 enableCorsProxy: true 설정 필요)');
+    }
+    return proxyRes;
+}
 
 function ensureJevSettings() {
     if (!extension_settings.objective) {
@@ -320,11 +345,11 @@ async function evaluateWithJev() {
 
     const model = (jev.selectedModels[providerKey] || 'jev-latest').trim() || 'jev-latest';
     const strictCfg = JEV_STRICTNESS[jev.strictness] || JEV_STRICTNESS.balanced;
-    const instructions = substituteParamsPrompts(jev.prompt || DEFAULT_JEV_PROMPT, true);
+    const instructions = substituteParamsPrompts(jev.prompt || strictCfg.instructions, true);
     const recentChat = getRecentChatContextText(8) || 'No conversation yet.';
 
     try {
-        const res = await fetch(providerCfg.decideUrl, {
+        const res = await jevFetch(providerCfg.decideUrl, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -371,7 +396,7 @@ async function fetchJevModels() {
 
     toastr.info(`${providerCfg.label}에서 Jev 모델 목록을 불러오는 중...`);
     try {
-        const res = await fetch(providerCfg.modelsUrl, {
+        const res = await jevFetch(providerCfg.modelsUrl, {
             method: 'GET',
             headers: {
                 'Authorization': `Bearer ${apiKey}`,
@@ -3425,8 +3450,25 @@ jQuery(async () => {
     });
     $(document).on('change', '#kobj-jev-strictness', function () {
         const jev = ensureJevSettings();
-        jev.strictness = String($(this).val() || 'balanced');
+        const prevCfg = JEV_STRICTNESS[jev.strictness] || JEV_STRICTNESS.balanced;
+        const nextLevel = String($(this).val() || 'balanced');
+        const nextCfg = JEV_STRICTNESS[nextLevel] || JEV_STRICTNESS.balanced;
+        // 사용자가 직접 커스텀하지 않았으면 강도 변경 시 해당 강도 전용 프롬프트로 자동 교체
+        const isUsingPresetPrompt = !jev.prompt || Object.values(JEV_STRICTNESS).some(c => c.instructions === jev.prompt) || jev.prompt === prevCfg.instructions;
+        jev.strictness = nextLevel;
+        if (isUsingPresetPrompt) {
+            jev.prompt = nextCfg.instructions;
+            $('#kobj-jev-prompt').val(jev.prompt);
+        }
         saveSettingsDebounced();
+    });
+    $(document).on('click', '#kobj-jev-prompt-reset', function () {
+        const jev = ensureJevSettings();
+        const cfg = JEV_STRICTNESS[jev.strictness] || JEV_STRICTNESS.balanced;
+        jev.prompt = cfg.instructions;
+        $('#kobj-jev-prompt').val(jev.prompt);
+        saveSettingsDebounced();
+        toastr.success(`"${cfg.label}" 강도 기본 Jev 프롬프트가 적용되었습니다.`);
     });
     $(document).on('click', '#kobj-jev-key-save', function () {
         const jev = ensureJevSettings();

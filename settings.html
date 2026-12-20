@@ -131,9 +131,9 @@
                             <div class="kobj-setting-item">
                                 <label for="kobj-jev-strictness" class="kobj-setting-label">Jev 판정 강도</label>
                                 <select id="kobj-jev-strictness" class="text_pole kobj-select">
-                                    <option value="strict">엄격 (기본+Jev ≥ 80% 모두 충족)</option>
-                                    <option value="balanced">균형 (기본+Jev ≥ 65% 합의 / 85% 단독)</option>
-                                    <option value="lenient">느슨 (기본 또는 Jev ≥ 50% 통과)</option>
+                                    <option value="strict">엄격</option>
+                                    <option value="balanced">균형</option>
+                                    <option value="lenient">느슨</option>
                                 </select>
                             </div>
                         </div>
@@ -162,9 +162,12 @@
                         </div>
 
                         <div class="kobj-setting-item">
-                            <label for="kobj-jev-prompt" class="kobj-setting-label">Jev 판정 지시문 (noul instructions)</label>
-                            <textarea id="kobj-jev-prompt" class="text_pole kobj-textarea" rows="2" placeholder='Determine whether the target scenario/task "[{{task}}]" has been clearly and conclusively fulfilled in the recent roleplay conversation.'></textarea>
-                            <span class="kobj-hint">Jev 판단 전용 모델(noul)에 최적화된 지시문과 판정 강도별 기준(criteria)이 함께 전송됩니다. ({{task}} 사용 가능)</span>
+                            <div class="kobj-btn-row" style="justify-content: space-between;">
+                                <label for="kobj-jev-prompt" class="kobj-setting-label">Jev 판정 지시문 (강도별 자동 적용 / 커스텀 가능)</label>
+                                <button id="kobj-jev-prompt-reset" class="menu_button kobj-btn kobj-btn-sm" type="button">강도 기본값 적용</button>
+                            </div>
+                            <textarea id="kobj-jev-prompt" class="text_pole kobj-textarea" rows="2"></textarea>
+                            <span class="kobj-hint">선택한 판정 강도(엄격·균형·느슨)에 맞춘 Jev 전용 noul 지시문과 기준(criteria)이 전송됩니다. ({{task}} 사용 가능)</span>
                         </div>
                     </div>
                 </div>
