@@ -296,15 +296,19 @@ function getRecentChatContextText(maxMessages = 8) {
 const JEV_PROVIDERS = {
     typesafe: {
         label: 'TypeSafe AI',
-        modelsUrl: 'https://api.typesafe.ai/v1/models',
-        decideUrl: 'https://api.typesafe.ai/v1/systemone',
-        defaultModels: ['jev-latest', 'jev-1.16.0'],
+        pluginDecideUrl: '/api/plugins/scene-reader-jev/systemone',
+        pluginModelsUrl: '/api/plugins/scene-reader-jev/storage/jev/models',
+        keyHeader: 'X-Jev-Key',
+        defaultModels: ['jev-latest', 'jev-1.16.0', 'jev-1.15.0', 'jev-1.14.0', 'jev-1.13.0'],
     },
     nanogpt: {
         label: 'NanoGPT',
-        modelsUrl: 'https://nano-gpt.com/api/v1/models',
-        decideUrl: 'https://nano-gpt.com/api/v1/systemone',
-        defaultModels: ['jev-latest', 'typesafe/jev-latest', 'jev-1.16.0'],
+        pluginDecideUrl: '/api/plugins/scene-reader-jev/nanogpt/systemone',
+        pluginModelsUrl: '/api/plugins/scene-reader-jev/storage/jev/models',
+        directModelsUrl: 'https://api.nano-gpt.com/api/v1/models',
+        directDecideUrl: 'https://api.nano-gpt.com/api/v1/chat/completions',
+        keyHeader: 'X-NanoGPT-Key',
+        defaultModels: ['typesafe/jev-1.16', 'typesafe/jev-1.15', 'typesafe/jev-1.14', 'typesafe/jev-1.13'],
     },
 };
 
@@ -341,45 +345,22 @@ const JEV_STRICTNESS = {
 
 const DEFAULT_JEV_PROMPT = JEV_STRICTNESS.balanced.instructions;
 
-async function jevFetch(url, options = {}) {
-    const method = (options.method || 'GET').toUpperCase();
-    const baseHeaders = { ...(options.headers || {}) };
-    if (method === 'GET') {
-        delete baseHeaders['Content-Type'];
-        delete baseHeaders['content-type'];
-    }
-
-    // 1순위: 직접 호출 시도
-    try {
-        const directRes = await fetch(url, { ...options, headers: baseHeaders });
-        return directRes;
-    } catch (directErr) {
-        console.debug('[SuperDuperObjective] Direct fetch failed, trying SillyTavern /proxy:', directErr);
-    }
-
-    // 실리태번 CSRF 토큰만 안전하게 추출 (GET에 Content-Type 안 붙도록)
-    const stHeaders = typeof getRequestHeaders === 'function' ? getRequestHeaders() : {};
-    const csrfHeaders = {};
-    if (stHeaders['X-CSRF-Token']) {
-        csrfHeaders['X-CSRF-Token'] = stHeaders['X-CSRF-Token'];
-    }
-    const proxyHeaders = { ...csrfHeaders, ...baseHeaders };
-
-    // 2순위: /proxy/<rawUrl> (실리태번 기본 corsProxy 형식)
-    let lastStatus = 0;
-    for (const proxyUrl of [`/proxy/${url}`, `/proxy/${encodeURIComponent(url)}`]) {
-        try {
-            const res = await fetch(proxyUrl, { ...options, headers: proxyHeaders });
-            if (res.status !== 404) {
-                return res;
+function normalizeCustomRefList(list) {
+    if (!Array.isArray(list)) return [];
+    return list
+        .map(item => {
+            if (typeof item === 'string') {
+                const t = item.trim();
+                return t ? { label: t, en: t } : null;
             }
-            lastStatus = res.status;
-        } catch (proxyErr) {
-            console.debug(`[SuperDuperObjective] Proxy failed (${proxyUrl}):`, proxyErr);
-        }
-    }
-
-    throw new Error(`CORS/프록시 실패 (HTTP ${lastStatus || 'network'}) — config.yaml의 enableCorsProxy 설정 확인 필요`);
+            if (item && typeof item === 'object') {
+                const label = String(item.label || '').trim();
+                const en = String(item.en || label).trim();
+                return label ? { label, en: en || label } : null;
+            }
+            return null;
+        })
+        .filter(Boolean);
 }
 
 function ensureGenRefSettings() {
@@ -396,16 +377,22 @@ function ensureGenRefSettings() {
     }
     const refs = extension_settings.objective.genRefs;
     if (!Array.isArray(refs.selectedGenres)) refs.selectedGenres = [];
-    if (!Array.isArray(refs.customGenres)) refs.customGenres = [];
     if (!Array.isArray(refs.selectedMoods)) refs.selectedMoods = [];
-    if (!Array.isArray(refs.customMoods)) refs.customMoods = [];
+    refs.customGenres = normalizeCustomRefList(refs.customGenres);
+    refs.customMoods = normalizeCustomRefList(refs.customMoods);
     return refs;
 }
 
 function buildGenRefPromptSuffix(isSubMode = false) {
     const refs = ensureGenRefSettings();
-    const genreMap = new Map(KOBJ_GENRE_PRESETS.map(g => [g.label, g.en]));
-    const moodMap = new Map(KOBJ_MOOD_PRESETS.map(m => [m.label, m.en]));
+    const genreMap = new Map([
+        ...KOBJ_GENRE_PRESETS.map(g => [g.label, g.en]),
+        ...refs.customGenres.map(g => [g.label, g.en]),
+    ]);
+    const moodMap = new Map([
+        ...KOBJ_MOOD_PRESETS.map(m => [m.label, m.en]),
+        ...refs.customMoods.map(m => [m.label, m.en]),
+    ]);
 
     const genresEn = refs.selectedGenres.map(g => genreMap.get(g) || g).filter(Boolean);
     const moodsEn = refs.selectedMoods.map(m => moodMap.get(m) || m).filter(Boolean);
@@ -426,77 +413,116 @@ function buildGenRefPromptSuffix(isSubMode = false) {
     return lines.length > 0 ? `\n\n${lines.join('\n')}` : '';
 }
 
+function openAddCustomRefPopup(kind) {
+    const isGenre = kind === 'genre';
+    const title = isGenre ? '커스텀 참고 장르 추가' : '커스텀 참고 분위기 추가';
+    const exLabel = isGenre ? '예: 집착후회' : '예: 몽환적';
+    const exEn = isGenre ? '예: Obsessive Regret & Groveling' : '예: Dreamy & Ethereal';
+
+    const popupHtml = `
+    <div class="objective_duration_modal">
+        <h4>${title}</h4>
+        <div class="kobj-setting-item" style="margin-bottom: 10px;">
+            <label for="kobj-custom-ref-label">버튼 이름 (화면 표시용)</label>
+            <input id="kobj-custom-ref-label" type="text" class="text_pole kobj-text-input" placeholder="${exLabel}" />
+        </div>
+        <div class="kobj-setting-item">
+            <label for="kobj-custom-ref-en">프롬프트 주입 내용 (영문 권장)</label>
+            <input id="kobj-custom-ref-en" type="text" class="text_pole kobj-text-input" placeholder="${exEn} (비워두면 버튼 이름 사용)" />
+        </div>
+    </div>`;
+
+    callGenericPopup(popupHtml, POPUP_TYPE.TEXT, '', {
+        okButton: '추가',
+        cancelButton: '취소',
+        onClose: (popup) => {
+            if (!popup || popup.result !== 1) return;
+            const label = String($('#kobj-custom-ref-label').val() || '').trim();
+            const en = String($('#kobj-custom-ref-en').val() || '').trim() || label;
+            if (!label) return;
+
+            const refs = ensureGenRefSettings();
+            const customArr = isGenre ? refs.customGenres : refs.customMoods;
+            const selectedArr = isGenre ? refs.selectedGenres : refs.selectedMoods;
+            const existing = customArr.find(x => x.label === label);
+            if (existing) {
+                existing.en = en;
+            } else {
+                customArr.push({ label, en });
+            }
+            if (!selectedArr.includes(label)) {
+                selectedArr.push(label);
+            }
+            saveSettingsDebounced();
+            renderGenRefChips();
+        },
+    });
+}
+
 function renderGenRefChips() {
     const refs = ensureGenRefSettings();
     const genreBox = $('#kobj-genre-chips');
     const moodBox = $('#kobj-mood-chips');
     if (genreBox.length === 0 || moodBox.length === 0) return;
 
-    genreBox.empty();
-    const allGenres = [...KOBJ_GENRE_PRESETS.map(g => g.label), ...refs.customGenres];
-    for (const label of allGenres) {
-        const selected = refs.selectedGenres.includes(label);
-        const btn = $('<button>', {
-            type: 'button',
-            class: `kobj-chip${selected ? ' is-selected' : ''}`,
-            text: label,
-        }).on('click', () => {
-            const idx = refs.selectedGenres.indexOf(label);
-            if (idx >= 0) refs.selectedGenres.splice(idx, 1);
-            else refs.selectedGenres.push(label);
-            saveSettingsDebounced();
-            renderGenRefChips();
-        });
-        genreBox.append(btn);
-    }
-    genreBox.append(
-        $('<button>', {
-            type: 'button',
-            class: 'kobj-chip kobj-chip-add',
-            html: '<i class="fa-solid fa-plus"></i> 직접 추가',
-        }).on('click', async () => {
-            const custom = await Popup.show.input('추가할 참고 장르를 입력하세요 (영어/한국어)', null);
-            const val = (custom || '').trim();
-            if (!val) return;
-            if (!allGenres.includes(val)) refs.customGenres.push(val);
-            if (!refs.selectedGenres.includes(val)) refs.selectedGenres.push(val);
-            saveSettingsDebounced();
-            renderGenRefChips();
-        })
-    );
+    const appendChips = (box, presets, customList, selectedList, kind) => {
+        box.empty();
+        for (const item of presets) {
+            const selected = selectedList.includes(item.label);
+            box.append(
+                $('<button>', {
+                    type: 'button',
+                    class: `kobj-chip${selected ? ' is-selected' : ''}`,
+                    text: item.label,
+                    title: item.en,
+                }).on('click', () => {
+                    const idx = selectedList.indexOf(item.label);
+                    if (idx >= 0) selectedList.splice(idx, 1);
+                    else selectedList.push(item.label);
+                    saveSettingsDebounced();
+                    renderGenRefChips();
+                })
+            );
+        }
+        for (const item of customList) {
+            const selected = selectedList.includes(item.label);
+            const chip = $('<button>', {
+                type: 'button',
+                class: `kobj-chip${selected ? ' is-selected' : ''}`,
+                title: `주입 내용: ${item.en}`,
+            })
+                .append($('<span>', { text: item.label }))
+                .append(
+                    $('<span>', { class: 'kobj-chip-del', text: '×', title: '삭제' }).on('click', (e) => {
+                        e.stopPropagation();
+                        const ci = customList.findIndex(x => x.label === item.label);
+                        if (ci >= 0) customList.splice(ci, 1);
+                        const si = selectedList.indexOf(item.label);
+                        if (si >= 0) selectedList.splice(si, 1);
+                        saveSettingsDebounced();
+                        renderGenRefChips();
+                    })
+                )
+                .on('click', () => {
+                    const idx = selectedList.indexOf(item.label);
+                    if (idx >= 0) selectedList.splice(idx, 1);
+                    else selectedList.push(item.label);
+                    saveSettingsDebounced();
+                    renderGenRefChips();
+                });
+            box.append(chip);
+        }
+        box.append(
+            $('<button>', {
+                type: 'button',
+                class: 'kobj-chip kobj-chip-add',
+                html: '<i class="fa-solid fa-plus"></i> 직접 추가',
+            }).on('click', () => openAddCustomRefPopup(kind))
+        );
+    };
 
-    moodBox.empty();
-    const allMoods = [...KOBJ_MOOD_PRESETS.map(m => m.label), ...refs.customMoods];
-    for (const label of allMoods) {
-        const selected = refs.selectedMoods.includes(label);
-        const btn = $('<button>', {
-            type: 'button',
-            class: `kobj-chip${selected ? ' is-selected' : ''}`,
-            text: label,
-        }).on('click', () => {
-            const idx = refs.selectedMoods.indexOf(label);
-            if (idx >= 0) refs.selectedMoods.splice(idx, 1);
-            else refs.selectedMoods.push(label);
-            saveSettingsDebounced();
-            renderGenRefChips();
-        });
-        moodBox.append(btn);
-    }
-    moodBox.append(
-        $('<button>', {
-            type: 'button',
-            class: 'kobj-chip kobj-chip-add',
-            html: '<i class="fa-solid fa-plus"></i> 직접 추가',
-        }).on('click', async () => {
-            const custom = await Popup.show.input('추가할 참고 분위기를 입력하세요 (영어/한국어)', null);
-            const val = (custom || '').trim();
-            if (!val) return;
-            if (!allMoods.includes(val)) refs.customMoods.push(val);
-            if (!refs.selectedMoods.includes(val)) refs.selectedMoods.push(val);
-            saveSettingsDebounced();
-            renderGenRefChips();
-        })
-    );
+    appendChips(genreBox, KOBJ_GENRE_PRESETS, refs.customGenres, refs.selectedGenres, 'genre');
+    appendChips(moodBox, KOBJ_MOOD_PRESETS, refs.customMoods, refs.selectedMoods, 'mood');
 
     const totalSelected = refs.selectedGenres.length + refs.selectedMoods.length;
     $('#kobj-ref-summary').text(totalSelected > 0 ? `(${totalSelected}개 선택됨)` : '');
@@ -564,48 +590,88 @@ async function evaluateWithJev() {
     const providerKey = jev.provider;
     const providerCfg = JEV_PROVIDERS[providerKey];
     const apiKey = (jev.keys[providerKey] || '').trim();
-    if (!apiKey) {
-        return { ok: false, error: `${providerCfg.label} API 키가 저장되지 않았습니다.` };
-    }
 
-    const model = (jev.selectedModels[providerKey] || 'jev-latest').trim() || 'jev-latest';
+    const model = (jev.selectedModels[providerKey] || providerCfg.defaultModels[0]).trim() || providerCfg.defaultModels[0];
     const strictCfg = JEV_STRICTNESS[jev.strictness] || JEV_STRICTNESS.balanced;
     const rawJevPrompt = (objectivePrompts?.jevCheck || jev.prompt || strictCfg.instructions).trim() || strictCfg.instructions;
     const instructions = substituteParamsPrompts(rawJevPrompt, true);
     const recentChat = getRecentChatContextText(getCheckMsgCount()) || 'No conversation yet.';
+    const questions = {
+        completed: {
+            type: 'noul',
+            instructions,
+            criteria: strictCfg.criteria,
+        },
+    };
 
+    // 1순위: 씬로그 Jev 서버 플러그인 경유 (오라클 Basic Auth 및 CORS 충돌 없음)
     try {
-        const res = await jevFetch(providerCfg.decideUrl, {
+        const pluginHeaders = {
+            ...getRequestHeaders(),
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+        };
+        if (apiKey) {
+            pluginHeaders[providerCfg.keyHeader] = apiKey;
+        }
+        const pluginRes = await fetch(providerCfg.pluginDecideUrl, {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${apiKey}`,
-            },
-            body: JSON.stringify({
-                model,
-                state: recentChat,
-                questions: {
-                    completed: {
-                        type: 'noul',
-                        instructions,
-                        criteria: strictCfg.criteria,
-                    },
-                },
-            }),
+            headers: pluginHeaders,
+            body: JSON.stringify({ model, state: recentChat, questions }),
         });
-        if (!res.ok) {
-            throw new Error(`HTTP ${res.status}`);
+        if (pluginRes.status !== 404) {
+            const data = await pluginRes.json().catch(() => ({}));
+            if (!pluginRes.ok) {
+                throw new Error(data?.error || `HTTP ${pluginRes.status}`);
+            }
+            const score = data?.answers?.completed?.noul;
+            if (typeof score !== 'number') {
+                throw new Error('응답에 noul 점수가 없습니다.');
+            }
+            return { ok: true, score, strictness: jev.strictness };
         }
-        const data = await res.json();
-        const score = data?.answers?.completed?.noul;
-        if (typeof score !== 'number') {
-            throw new Error('응답에 noul 점수가 없습니다.');
+    } catch (pluginErr) {
+        if (providerKey === 'typesafe') {
+            console.error('[SuperDuperObjective] TypeSafe Jev plugin error:', pluginErr);
+            return { ok: false, error: pluginErr.message };
         }
-        return { ok: true, score, strictness: jev.strictness };
-    } catch (err) {
-        console.error('[SuperDuperObjective] Jev API error:', err);
-        return { ok: false, error: err.message };
+        console.debug('[SuperDuperObjective] Plugin unavailable for NanoGPT, falling back to direct API:', pluginErr);
     }
+
+    // 2순위 (플러그인 미설치 시): NanoGPT 직접 호출 (/chat/completions + response_format: questions)
+    if (providerKey === 'nanogpt') {
+        if (!apiKey) {
+            return { ok: false, error: 'NanoGPT API 키가 저장되지 않았습니다.' };
+        }
+        try {
+            const res = await fetch(providerCfg.directDecideUrl, {
+                method: 'POST',
+                headers: {
+                    Authorization: `Bearer ${apiKey}`,
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                },
+                body: JSON.stringify({
+                    model,
+                    messages: [{ role: 'user', content: JSON.stringify(recentChat) }],
+                    stream: false,
+                    response_format: { type: 'questions', questions },
+                }),
+            });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const data = await res.json();
+            const parsed = JSON.parse(data?.choices?.[0]?.message?.content || '{}');
+            const answers = parsed?.answers || parsed;
+            const score = answers?.completed?.noul;
+            if (typeof score !== 'number') throw new Error('응답에 noul 점수가 없습니다.');
+            return { ok: true, score, strictness: jev.strictness };
+        } catch (err) {
+            console.error('[SuperDuperObjective] NanoGPT direct Jev error:', err);
+            return { ok: false, error: err.message };
+        }
+    }
+
+    return { ok: false, error: 'TypeSafe Jev 서버 플러그인(scene-reader-jev)을 찾지 못했습니다.' };
 }
 
 async function fetchJevModels() {
@@ -615,53 +681,63 @@ async function fetchJevModels() {
     const inputKey = String($('#kobj-jev-key').val() || '').trim();
     const apiKey = inputKey || (jev.keys[providerKey] || '').trim();
 
-    if (!apiKey) {
-        toastr.warning(`${providerCfg.label} API 키를 먼저 입력하거나 저장해 주세요.`);
-        return;
-    }
-
     toastr.info(`${providerCfg.label}에서 Jev 모델 목록을 불러오는 중...`);
-    try {
-        const headers = { 'Authorization': `Bearer ${apiKey}` };
-        if (providerKey === 'nanogpt') {
-            headers['x-api-key'] = apiKey;
-        }
-        const candidateUrls = providerKey === 'nanogpt'
-            ? ['https://nano-gpt.com/api/v1/models', 'https://api.nano-gpt.com/api/v1/models']
-            : [providerCfg.modelsUrl];
 
-        let res = null;
-        let lastErr = null;
-        for (const u of candidateUrls) {
-            try {
-                res = await jevFetch(u, { method: 'GET', headers });
-                if (res.ok) break;
-                lastErr = new Error(`HTTP ${res.status}`);
-            } catch (e) {
-                lastErr = e;
+    // 1순위: 씬로그 Jev 서버 플러그인(/api/plugins/scene-reader-jev/storage/jev/models) 경유
+    try {
+        const pluginRes = await fetch(providerCfg.pluginModelsUrl, {
+            method: 'POST',
+            headers: {
+                ...getRequestHeaders(),
+                'Content-Type': 'application/json',
+                Accept: 'application/json',
+            },
+            body: JSON.stringify({ provider: providerKey }),
+        });
+        if (pluginRes.ok) {
+            const data = await pluginRes.json().catch(() => ({}));
+            if (Array.isArray(data?.models) && data.models.length > 0) {
+                jev.models[providerKey] = data.models;
+                if (!data.models.includes(jev.selectedModels[providerKey])) {
+                    jev.selectedModels[providerKey] = data.models[0];
+                }
+                jev.pluginConnected = true;
+                saveSettingsDebounced();
+                refreshJevUi();
+                toastr.success(`플러그인 연동됨 — ${providerCfg.label} Jev 모델 ${data.models.length}개를 불러왔습니다.`);
+                return;
             }
         }
-        if (!res || !res.ok) {
-            throw lastErr || new Error('응답 없음');
-        }
-        const data = await res.json();
-        const rawList = Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : (Array.isArray(data?.models) ? data.models : []));
-        const ids = rawList
-            .map(item => (typeof item === 'string' ? item : (item?.id || item?.name || '')))
-            .filter(id => id && /jev/i.test(id));
-
-        const uniqueModels = Array.from(new Set([...providerCfg.defaultModels, ...ids]));
-        jev.models[providerKey] = uniqueModels;
-        if (!uniqueModels.includes(jev.selectedModels[providerKey])) {
-            jev.selectedModels[providerKey] = uniqueModels[0];
-        }
-        saveSettingsDebounced();
-        refreshJevUi();
-        toastr.success(`${providerCfg.label} Jev 모델 ${uniqueModels.length}개를 불러왔습니다.`);
-    } catch (err) {
-        console.error('[SuperDuperObjective] Fetch Jev models error:', err);
-        toastr.error(`모델 목록 불러오기 실패: ${err.message}`);
+    } catch (pluginErr) {
+        console.debug('[SuperDuperObjective] Plugin model list unavailable, using fallback:', pluginErr);
     }
+
+    // 2순위 (플러그인 미설치 시): 최신 기본 모델(1.16 등) 자동 적용 (절대 /proxy/에 Authorization 전송 안 함!)
+    jev.pluginConnected = false;
+    let models = [...providerCfg.defaultModels];
+    if (providerKey === 'nanogpt' && providerCfg.directModelsUrl) {
+        try {
+            const headers = { Accept: 'application/json' };
+            if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+            const res = await fetch(providerCfg.directModelsUrl, { method: 'GET', headers });
+            if (res.ok) {
+                const data = await res.json().catch(() => ({}));
+                const list = Array.isArray(data?.data) ? data.data : (Array.isArray(data) ? data : []);
+                const found = [...new Set(list.map(item => String(item?.id || item || '').trim()).filter(id => /^typesafe\/jev-[a-z0-9._-]{1,40}$/i.test(id)))];
+                if (found.length > 0) {
+                    models = [...new Set([...found, ...providerCfg.defaultModels])];
+                }
+            }
+        } catch (directErr) {
+            console.debug('[SuperDuperObjective] NanoGPT direct model list failed, using latest defaults:', directErr);
+        }
+    }
+
+    jev.models[providerKey] = models;
+    jev.selectedModels[providerKey] = providerKey === 'typesafe' ? 'jev-1.16.0' : 'typesafe/jev-1.16';
+    saveSettingsDebounced();
+    refreshJevUi();
+    toastr.info(`플러그인 없음 — 최신 기본 모델(${jev.selectedModels[providerKey]})을 적용했습니다.`);
 }
 
 async function callModelWithProfileOrDefault(prompt, mode = 'gen') {
@@ -2732,6 +2808,10 @@ function refreshJevUi() {
     $('#kobj-jev-strictness').val(jev.strictness);
     $('#kobj-jev-key').val(savedKey);
     $('#kobj-jev-key-status').text(savedKey ? `${JEV_PROVIDERS[providerKey].label} 키 저장됨` : '미등록');
+    const pluginStatusText = jev.pluginConnected === true
+        ? '플러그인 연동됨'
+        : (jev.pluginConnected === false ? '플러그인 없음 (최신 기본값)' : '');
+    $('#kobj-jev-plugin-status').text(pluginStatusText);
 
     const modelSelect = $('#kobj-jev-model');
     modelSelect.empty();
@@ -3910,6 +3990,23 @@ jQuery(async () => {
         toastr.info(`${JEV_PROVIDERS[providerKey].label} API 키가 삭제되었습니다.`);
     });
     $(document).on('click', '#kobj-jev-fetch-models', fetchJevModels);
+    $(document).on('click', '#kobj-jev-model-custom', async function () {
+        const jev = ensureJevSettings();
+        const providerKey = jev.provider;
+        const placeholder = providerKey === 'nanogpt' ? 'typesafe/jev-1.16' : 'jev-1.16.0';
+        const customModel = await Popup.show.input(`직접 사용할 ${JEV_PROVIDERS[providerKey].label} Jev 모델명을 입력하세요`, jev.selectedModels[providerKey] || placeholder);
+        const val = (customModel || '').trim();
+        if (!val) return;
+        const list = jev.models[providerKey] || [...JEV_PROVIDERS[providerKey].defaultModels];
+        if (!list.includes(val)) {
+            list.unshift(val);
+            jev.models[providerKey] = list;
+        }
+        jev.selectedModels[providerKey] = val;
+        saveSettingsDebounced();
+        refreshJevUi();
+        toastr.success(`Jev 모델 "${val}"이(가) 선택되었습니다.`);
+    });
     $(document).on('change', '#kobj-jev-model', function () {
         const jev = ensureJevSettings();
         jev.selectedModels[jev.provider] = String($(this).val() || 'jev-latest');

@@ -492,6 +492,26 @@
     color: #57606a;
 }
 
+.kobj-chip-del {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: 3px;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    font-size: 11px;
+    line-height: 1;
+    opacity: 0.65;
+    transition: opacity 0.12s ease, background-color 0.12s ease;
+}
+
+.kobj-chip-del:hover {
+    opacity: 1;
+    background: rgba(207, 34, 46, 0.16);
+    color: #cf222e;
+}
+
 /* 3단 상시 요약 뷰 */
 .kobj-summary-view {
     display: flex;

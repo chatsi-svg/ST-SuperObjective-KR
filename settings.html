@@ -215,12 +215,16 @@
                         </div>
 
                         <div class="kobj-setting-item">
-                            <label for="kobj-jev-model" class="kobj-setting-label">Jev 모델 선택</label>
+                            <div class="kobj-btn-row" style="justify-content: space-between;">
+                                <label for="kobj-jev-model" class="kobj-setting-label">Jev 모델 선택</label>
+                                <span id="kobj-jev-plugin-status" class="kobj-hint"></span>
+                            </div>
                             <div class="kobj-btn-row">
-                                <select id="kobj-jev-model" class="text_pole kobj-select" style="flex: 1; min-width: 180px;">
+                                <select id="kobj-jev-model" class="text_pole kobj-select" style="flex: 1; min-width: 160px;">
                                     <option value="jev-latest">jev-latest</option>
                                 </select>
                                 <button id="kobj-jev-fetch-models" class="menu_button kobj-btn kobj-btn-sm" type="button">모델 불러오기</button>
+                                <button id="kobj-jev-model-custom" class="menu_button kobj-btn kobj-btn-sm" type="button">직접 입력</button>
                             </div>
                             <span class="kobj-hint">Jev 판정 지시문은 하단 [프롬프트 관리]에서 다른 프롬프트들과 함께 수정·저장할 수 있습니다.</span>
                         </div>
