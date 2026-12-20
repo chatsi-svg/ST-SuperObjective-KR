@@ -1,150 +1,40 @@
-# SillyTavern-SuperObjective
+# SuperDuperObjective (ST-SuperObjective-KR)
 
-## This extension is currently in beta testing, there may be bugs or other weirdness. Please open an issue if you find any problems.
+**SuperDuperObjective**는 [ForgottenGlory/ST-SuperObjective](https://github.com/ForgottenGlory/ST-SuperObjective)를 포크하여 **전체 한글화**, **가독성 및 디자인 개선**, **실리태번 테마색 연동**, **팝업 UI 분리(메인 화면과 설정 화면 분리)**만 적용한 한국어 커스텀 버전입니다.
 
-## What is it?
+> **안내:** 원본 확장의 핵심 로직이나 새로운 기능은 추가되지 않았습니다. 기존 기능을 그대로 유지하면서 UI/프롬프트 한글화와 사용성(팝업·가독성)만 개선했습니다.
 
-A major expansion and partial rewrite of the original SillyTavern [Objective](https://docs.sillytavern.app/extensions/objective/) extension.
+---
 
-The SuperObjective extension lets you specify an objective for the AI to strive towards during your chat. This objective is broken down into step-by-step tasks that can be organized in a hierarchical structure. Tasks may be branched, where child tasks can be created automatically or manually, giving you the ability to create complex task trees.
+## 설치 방법
 
-This differs from static prompting by adding sequential and paced directives for the AI to follow without user intervention, creating a more genuine experience of the AI autonomously working toward a goal.
+1. **기존 확장 제거:** 기존 `Objective` 또는 `SuperObjective` 확장이 설치되어 있다면 먼저 실리태번 **확장 관리(Manage Extensions)**에서 삭제하세요. (동시 설치 시 충돌이 발생합니다.)
+2. 실리태번 상단 **확장(Extensions)** → **확장 설치(Install extension)** 메뉴를 엽니다.
+3. 아래 주소를 붙여넣고 설치합니다.
+   ```text
+   https://github.com/chatsi-svg/ST-SuperObjective-KR.git
+   ```
 
-## Prerequisites
+---
 
-Before you begin, ensure you've met the following prerequisites:
+## 사용 방법
 
-- **Uninstall the Objectives extension using the "Manage Extensions" button in the Extensions panel.**
-- Install the ST-SuperObjective extension using this link: https://github.com/ForgottenGlory/ST-SuperObjective.git and the "Install extension" button on the extensions panel.
+1. **팝업 열기:**
+   * 확장 목록에서 **SuperDuperObjective** 서랍을 열고 **`SuperDuperObjective 열기`** 버튼을 누르거나,
+   * 채팅 입력창 왼쪽 **마법봉 메뉴(확장 메뉴) → `SuperDuperObjective 열기`**를 클릭합니다.
+2. **목표 및 태스크 설정 (메인 화면):**
+   * **최종 목표 / 시나리오** 입력란에 원하는 목표나 전개 틀을 적습니다.
+   * **`태스크 자동 생성`**을 누르면 AI가 단계별 태스크를 자동으로 만들어 줍니다. (직접 추가·수정·드래그 순서 변경·하위 태스크 분기도 가능합니다.)
+   * 하단에서 다음 AI 완료 체크까지 남은 메시지 수를 확인하거나 **`지금 완료 체크`** 버튼으로 즉시 판정할 수 있습니다.
+3. **세부 설정 (상단 ⚙️ 아이콘):**
+   * 팝업 오른쪽 위의 **톱니바퀴(⚙️) 아이콘**을 누르면 설정 화면으로 전환됩니다.
+   * **기본 동작 설정:** 채팅 내 삽입 위치(Depth), 완료 체크 빈도, 태스크 주입 빈도, 프롬프트 역할(Role), 리롤(스와이프) 카운트 포함 여부
+   * **컨텍스트 포함 설정:** 최근 완료된 태스크 / 예정된 태스크를 프롬프트에 함께 넣을지 여부 및 개수
+   * **프롬프트·템플릿·데이터 관리:** 프롬프트 수정, 템플릿 저장/불러오기, JSON 내보내기/가져오기, 통계 보기
+   * 설정이 끝나면 다시 **톱니바퀴(⚙️) 아이콘**을 눌러 메인 화면으로 돌아갈 수 있습니다.
 
-## Common Use Cases
+---
 
-Your imagination is the limit! You can give the AI any objective you wish, and it will plan out how to achieve it. Examples include:
-- Planning how to slay a dragon
-- Designing a marketing campaign
-- Creating a detailed story outline
-- Developing a business strategy
-- Building a fictional world
+## 라이선스
 
-## Getting Started
-
-1. Open the Extensions menu and select SuperObjective
-2. Type an objective into the top text box
-3. Click "Auto-Generate Tasks" to have the AI create a task list
-4. Watch as the AI works through the tasks automatically
-
-## Key Features
-
-### Task Generation and Management
-
-- **Auto-Generate Tasks**: Creates a complete task list based on your objective
-- **Generate More Tasks**: Adds additional tasks without starting over
-- **Task Hierarchy**: Create parent/child relationships between tasks
-- **Manual Task Creation**: Add your own tasks at any position
-- **Task Editing**: Modify task descriptions at any time
-- **Task Movement**: Reorder tasks using drag-and-drop functionality
-- **Task Deletion**: Remove tasks with the delete button
-
-### Task Progress Visualization
-
-- Progress bar shows completion percentage at a glance
-- Displays count of completed vs. total tasks
-- Updates dynamically as tasks are completed
-- Provides visual feedback with a green progress bar
-
-### Task Completion Tracking
-
-- Automatic task completion checking at configurable intervals
-- Manual task completion via checkboxes
-- Manual task check via the Extras menu
-- Parent tasks auto-complete when all children are done
-
-### Task Role Configuration
-
-- **Task Role Selection**: Choose how tasks are injected into the prompt (Assistant, User, or System messages)
-- Works with both chat completion and text completion APIs
-
-### Task Duration Feature
-
-- **Task Duration**: Set a minimum number of messages before a task can auto-complete
-- Visual feedback shows progress toward duration requirement (yellow means duration is in progress, green means duration has elapsed)
-- Manual task completion remains available regardless of duration setting
-
-### Recently Completed Tasks
-
-- Maintains a configurable list of recently completed tasks
-- Automatically adds tasks when marked complete
-- Control how many completed tasks are included in the prompt
-- View completed tasks in a dedicated popup with enhanced UI
-- Purge tasks when no longer needed
-- Enable/disable including completed tasks in the prompt
-
-### Upcoming Tasks
-
-- Automatically identifies and tracks tasks that follow the current task
-- Prioritizes tasks in the same parent container as the current task
-- Control how many upcoming tasks are included in the prompt
-- View upcoming tasks in a dedicated popup with enhanced UI
-- Purge tasks when no longer needed
-- Enable/disable including upcoming tasks in the prompt
-
-### Tasks, Templates, and Prompts Import/Export
-
-- **Task Templates**: Save and load reusable task structures
-- **Export Tasks**: Save your current tasks to a JSON file
-- **Import Tasks**: Load tasks from a previously exported file
-- **Template Management**: Preview, rename, and delete templates
-- **Prompt Sets Export/Import**: Export and import custom prompt sets with custom filenames
-
-### Statistics and History
-
-- Track task completion with timestamps
-- View statistics on completed tasks and objectives
-- Global statistics across all chats
-- Chat-specific statistics for the current session
-- View recently completed tasks with descriptions and dates
-
-## Configuration
-
-### Basic Settings
-
-- **Position in Chat**: Controls how prominently the task appears in the AI's context 
-- **Task Check Frequency**: How often the AI checks if a task is complete (3 default, 0 disables)
-- **Count Swipes Toward Task Check**: Option to include or exclude message swipes from decrementing the task check counter (disabled by default)
-- **Task Injection Frequency**: Controls how often task information is injected into the AI's context (1 default, meaning every message)
-- **Hide Tasks**: Option to hide the task list for a more mysterious experience
-
-### Advanced Settings
-
-- **Custom Prompts**: Edit the prompts used for task generation and checking
-- **Save/Load Prompts**: Persist your custom prompts for future use
-
-## Usage Tips
-
-### Current Task Selection
-
-The current task will always be the first listed incomplete task. Any updates to tasks will trigger a check for what the current task should be. Tasks are selected depth-first, meaning all child tasks will be selected in order first, then continue down the list.
-
-### Branch Tasks
-
-Click the Branch Task button to set the current task as an objective where you can generate or manually create child tasks. You can continue to turn any child task into an objective to create deeper hierarchies.
-
-### Task Duration
-
-Click the clock icon on a task to set a minimum number of messages that must pass before the task can be automatically completed. This is useful for tasks that require extended conversation.
-
-### Task Role Selection
-
-Use the dropdown menu on each task to determine how it's injected into the prompt - as Assistant, User, or System messages. This works with both chat completion and text completion APIs.
-
-### Hiding Tasks
-
-If you want to remain unaware of what tasks the AI is attempting to complete, check the Hide Tasks box to hide the task list. For maximum mystery, do this before clicking Auto-Generate Tasks!
-
-### Task Context Awareness
-
-With the recently completed and upcoming tasks features, the AI maintains awareness of both past accomplishments and future goals, creating a more coherent and goal-directed conversation experience.
-
-## Warning
-
-Task checking happens in a separate API request. Setting Task Check Frequency to 1 will double your API calls to the LLM service. Be careful with this if you are using a paid service.
+본 저장소는 원본 [ForgottenGlory/ST-SuperObjective](https://github.com/ForgottenGlory/ST-SuperObjective)의 **AGPL-3.0** 라이선스를 따릅니다.

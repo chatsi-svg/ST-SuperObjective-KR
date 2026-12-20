@@ -1,12 +1,12 @@
 {
-    "display_name": "SuperObjective",
+    "display_name": "SuperDuperObjective",
     "loading_order": 5,
     "requires": [],
     "optional": [],
     "js": "index.js",
     "css": "style.css",
-    "author": "ForgottenGlory",
-    "version": "1.0.0-beta",
-    "homePage": "https://github.com/ForgottenGlory/ST-SuperObjective",
+    "author": "ForgottenGlory (KR/Popup Mod)",
+    "version": "1.0.0-kr",
+    "homePage": "https://github.com/chatsi-svg/ST-SuperObjective-KR",
     "auto_update": true
 }

@@ -2,115 +2,207 @@
     <div class="inline-drawer">
         <div class="inline-drawer-toggle inline-drawer-header">
             <div class="flex-container alignitemscenter margin0">
-                <b data-i18n="ext_obj_title">SuperObjective</b>
-                <i id="objectiveExtensionPopoutButton" class="fa-solid fa-window-restore menu_button margin0"></i>
+                <b data-i18n="ext_obj_title">SuperDuperObjective</b>
             </div>
             <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
         </div>
         <div class="inline-drawer-content">
-            <div id="objectiveExtensionDrawerContents">
-                <label for="objective-text"><small>Enter an objective and generate tasks. The AI will attempt to
-                        complete tasks autonomously</small></label>
-                <textarea id="objective-text" type="text" class="text_pole textarea_compact" rows="4"></textarea>
-                <div class="objective_block flex-container">
-                    <input id="objective-generate" class="menu_button" type="submit" value="Auto-Generate Tasks" />
-                    <input id="objective-generate-more" class="menu_button" type="submit" value="Generate More Tasks" />
-                    <input id="objective-clear" class="menu_button" type="submit" value="Clear Tasks" />
-                    <label class="checkbox_label"><input id="objective-hide-tasks" type="checkbox">Hide Tasks</label>
-                </div>
-                <div id="objective-parent" class="objective_block flex-container">
-                    <i class="objective-task-button fa-solid fa-circle-left fa-2x" title="Go to Parent"></i>
-                    <small>Go to parent task</small>
-                </div>
+            <div class="kobj-drawer-launcher">
+                <p class="kobj-drawer-desc">시나리오 목표와 단계별 태스크를 설정하고, AI가 정해진 흐름대로 이야기를 진행하도록 안내합니다.</p>
+                <button id="objectiveExtensionPopoutButton" class="menu_button kobj-open-btn" type="button">
+                    <svg class="kobj-pixel-icon" viewBox="0 0 16 16" width="18" height="18" shape-rendering="crispEdges" aria-hidden="true">
+                        <rect x="3" y="1" width="10" height="2" fill="currentColor"/>
+                        <rect x="2" y="2" width="1" height="11" fill="currentColor"/>
+                        <rect x="13" y="2" width="1" height="11" fill="currentColor"/>
+                        <rect x="3" y="13" width="10" height="2" fill="currentColor"/>
+                        <rect x="1" y="2" width="1" height="2" fill="currentColor"/>
+                        <rect x="14" y="2" width="1" height="2" fill="currentColor"/>
+                        <rect x="5" y="5" width="6" height="1" fill="currentColor"/>
+                        <rect x="5" y="7" width="6" height="1" fill="currentColor"/>
+                        <rect x="5" y="9" width="3" height="1" fill="currentColor"/>
+                        <rect x="9" y="10" width="1" height="1" fill="var(--SmartThemeEmColor, currentColor)"/>
+                        <rect x="10" y="11" width="1" height="1" fill="var(--SmartThemeEmColor, currentColor)"/>
+                        <rect x="11" y="10" width="1" height="1" fill="var(--SmartThemeEmColor, currentColor)"/>
+                        <rect x="12" y="9" width="1" height="1" fill="var(--SmartThemeEmColor, currentColor)"/>
+                    </svg>
+                    <span>시나리오달성기 열기</span>
+                </button>
+            </div>
+            <hr class="sysHR">
+        </div>
+    </div>
+</div>
 
-                <!-- Progress bar will be inserted here by JavaScript -->
+<!-- 전용 팝업 오버레이 (초기화 시 body로 이동) -->
+<div id="kobj-popup-overlay" class="kobj-popup-overlay" style="display: none;">
+    <div id="kobj-popup" class="kobj-popup" role="dialog" aria-modal="true" aria-labelledby="kobj-popup-title">
+        <!-- 상단 헤더 -->
+        <div class="kobj-header">
+            <div class="kobj-header-left">
+                <svg class="kobj-pixel-icon kobj-logo-icon" viewBox="0 0 16 16" width="20" height="20" shape-rendering="crispEdges" aria-hidden="true">
+                    <rect x="3" y="1" width="10" height="2" fill="currentColor"/>
+                    <rect x="2" y="2" width="1" height="11" fill="currentColor"/>
+                    <rect x="13" y="2" width="1" height="11" fill="currentColor"/>
+                    <rect x="3" y="13" width="10" height="2" fill="currentColor"/>
+                    <rect x="1" y="2" width="1" height="2" fill="currentColor"/>
+                    <rect x="14" y="2" width="1" height="2" fill="currentColor"/>
+                    <rect x="5" y="5" width="6" height="1" fill="currentColor"/>
+                    <rect x="5" y="7" width="6" height="1" fill="currentColor"/>
+                    <rect x="5" y="9" width="3" height="1" fill="currentColor"/>
+                    <rect x="9" y="10" width="1" height="1" fill="var(--SmartThemeEmColor, currentColor)"/>
+                    <rect x="10" y="11" width="1" height="1" fill="var(--SmartThemeEmColor, currentColor)"/>
+                    <rect x="11" y="10" width="1" height="1" fill="var(--SmartThemeEmColor, currentColor)"/>
+                    <rect x="12" y="9" width="1" height="1" fill="var(--SmartThemeEmColor, currentColor)"/>
+                </svg>
+                <span id="kobj-popup-title" class="kobj-title">시나리오달성기</span>
+                <span id="kobj-view-badge" class="kobj-view-badge" style="display: none;">설정</span>
+            </div>
+            <div class="kobj-header-actions">
+                <button id="kobj-settings-toggle" class="kobj-icon-btn" type="button" title="설정 열기 / 돌아가기">
+                    <i class="fa-solid fa-gear"></i>
+                </button>
+                <button id="kobj-popup-close" class="kobj-icon-btn kobj-close-btn" type="button" title="닫기">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+        </div>
 
-                <!-- Filter and sort controls will be inserted here by JavaScript -->
+        <!-- 본문 영역 -->
+        <div id="objectiveExtensionDrawerContents" class="kobj-body">
+            <!-- 1. 메인 뷰 -->
+            <div id="kobj-main-view" class="kobj-view">
+                <div class="kobj-card">
+                    <label for="objective-text" class="kobj-label">최종 목표 / 시나리오</label>
+                    <textarea id="objective-text" class="text_pole kobj-textarea" rows="3" placeholder="원하는 시나리오나 최종 목표를 입력한 뒤 태스크를 생성하세요. AI가 단계별로 목표를 달성하려 시도합니다."></textarea>
 
-                <div id="objective-tasks"> </div>
-                <div class="objective_block marginBottom10">
-                    <div class="objective_block objective_block_control flex1 flexFlowColumn">
-                        <label for="objective-chat-depth">Position in Chat</label>
-                        <input id="objective-chat-depth" class="text_pole widthUnset" type="number" min="0" max="99" />
-                    </div>
-                    <br>
-                    <div class="objective_block objective_block_control flex1">
-                        <label for="objective-check-frequency">Task Check Frequency</label>
-                        <input id="objective-check-frequency" class="text_pole widthUnset" type="number" min="0"
-                            max="99" />
-                        <small>(0 = disabled)</small>
-                    </div>
-                </div>
-
-
-                <div class="objective_block_control flex-container alignitemscenter marginBottom10">
-                    <label class="checkbox_label"><input id="objective-swipes-decrement" type="checkbox">Count swipes
-                        toward task check frequency</label>
-                </div>
-
-                <span> Messages until next AI task completion check <span id="objective-counter">0</span></span>
-
-                <div class="objective_block objective_block_control flex1 marginBottom10">
-                    <label for="objective-injection-frequency">Task Injection Frequency</label>
-                    <input id="objective-injection-frequency" class="text_pole widthUnset" type="number" min="1"
-                        max="99" value="1" />
-                    <small>(messages between task injections)</small>
-                </div>
-
-                <div class="objective_block objective_block_control flex1 marginBottom10">
-                    <label for="objective-prompt-role">Task Prompt Role</label>
-                    <select id="objective-prompt-role" class="text_pole">
-                        <option value="assistant">Assistant</option>
-                        <option value="user">User</option>
-                        <option value="system">System</option>
-                    </select>
-                    <small>(how tasks are injected into the context)</small>
-                </div>
-
-                <!-- Recently completed tasks settings -->
-                <div class="objective_block marginTop10">
-                    <div class="objective_block_control flex-container alignitemscenter">
-                        <label class="checkbox_label"><input id="objective-show-completed" type="checkbox">Include
-                            completed tasks in prompt</label>
-                    </div>
-                    <div class="objective_block_control flex-container alignitemscenter">
-                        <label for="objective-completed-count">Number of completed tasks to include:</label>
-                        <input id="objective-completed-count" class="text_pole widthUnset" type="number" min="1"
-                            max="10" value="3" />
-                        <input id="objective-view-completed" class="menu_button" type="button" value="View Tasks" />
-                        <input id="objective-purge-completed" class="menu_button" type="button" value="Purge Tasks" />
-                    </div>
-                </div>
-
-                <!-- Upcoming tasks settings -->
-                <div class="objective_block marginTop10">
-                    <div class="objective_block_control flex-container alignitemscenter">
-                        <label class="checkbox_label"><input id="objective-show-upcoming" type="checkbox">Include
-                            upcoming tasks in prompt</label>
-                    </div>
-                    <div class="objective_block_control flex-container alignitemscenter">
-                        <label for="objective-upcoming-count">Number of upcoming tasks to include:</label>
-                        <input id="objective-upcoming-count" class="text_pole widthUnset" type="number" min="1" max="10"
-                            value="3" />
-                        <input id="objective-view-upcoming" class="menu_button" type="button" value="View Tasks" />
-                        <input id="objective-purge-upcoming" class="menu_button" type="button" value="Purge Tasks" />
+                    <div class="kobj-btn-row">
+                        <input id="objective-generate" class="menu_button kobj-btn" type="button" value="태스크 자동 생성" />
+                        <input id="objective-generate-more" class="menu_button kobj-btn" type="button" value="태스크 추가 생성" />
+                        <input id="objective-clear" class="menu_button kobj-btn kobj-btn-danger" type="button" value="전체 초기화" />
+                        <label class="checkbox_label kobj-checkbox-inline">
+                            <input id="objective-hide-tasks" type="checkbox">
+                            <span>태스크 숨기기</span>
+                        </label>
                     </div>
                 </div>
 
-                <!-- Task management buttons -->
-                <div class="objective_block flex-container flexWrap">
-                    <input id="objective_prompt_edit" class="menu_button" type="submit" value="Manage Prompts" />
-                    <input id="objective_templates" class="menu_button" type="submit" value="Manage Templates" />
+                <!-- 하위 태스크 탐색 시 상위 이동 배너 -->
+                <div id="objective-parent" class="kobj-parent-banner" style="display: none;">
+                    <i class="objective-task-button fa-solid fa-circle-left" title="상위 태스크로 이동"></i>
+                    <span>상위 태스크로 돌아가기</span>
                 </div>
 
-                <!-- Export/Import and Statistics buttons -->
-                <div class="objective_block flex-container flexWrap marginTop10">
-                    <input id="objective_export" class="menu_button" type="submit" value="Export Tasks" />
-                    <input id="objective_import" class="menu_button" type="submit" value="Import Tasks" />
-                    <input id="objective_statistics" class="menu_button" type="submit" value="Statistics" />
+                <!-- 태스크 리스트 카드 (진행률 바 + 필터/정렬 + 태스크 목록) -->
+                <div class="kobj-card kobj-tasks-card">
+                    <!-- Progress bar & Filter/Sort controls will be inserted here by JS before #objective-tasks -->
+                    <div id="objective-tasks" class="kobj-tasks-list"></div>
                 </div>
 
-                <hr class="sysHR">
+                <!-- 하단 상태 바 -->
+                <div class="kobj-footer-bar">
+                    <div class="kobj-counter-text">
+                        다음 AI 완료 체크까지 남은 메시지: <span id="objective-counter">0</span>
+                    </div>
+                    <button id="kobj-manual-check-btn" class="menu_button kobj-btn kobj-btn-sm" type="button" title="지금 바로 AI에게 현재 태스크 완료 여부를 확인시킵니다">
+                        <i class="fa-regular fa-square-check"></i>
+                        <span>지금 완료 체크</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 2. 설정 뷰 (상단 톱니바퀴 클릭 시 전환) -->
+            <div id="kobj-settings-view" class="kobj-view" style="display: none;">
+                <div class="kobj-card">
+                    <div class="kobj-section-title">기본 동작 설정</div>
+
+                    <div class="kobj-setting-grid">
+                        <div class="kobj-setting-item">
+                            <label for="objective-chat-depth" class="kobj-setting-label">채팅 내 삽입 위치 (Depth)</label>
+                            <div class="kobj-setting-control">
+                                <input id="objective-chat-depth" class="text_pole kobj-num-input" type="number" min="0" max="99" />
+                                <span class="kobj-hint">숫자가 작을수록 최신 대화에 가깝게 주입됩니다</span>
+                            </div>
+                        </div>
+
+                        <div class="kobj-setting-item">
+                            <label for="objective-check-frequency" class="kobj-setting-label">완료 체크 빈도 (메시지 수)</label>
+                            <div class="kobj-setting-control">
+                                <input id="objective-check-frequency" class="text_pole kobj-num-input" type="number" min="0" max="99" />
+                                <span class="kobj-hint">0 = 자동 체크 비활성화</span>
+                            </div>
+                        </div>
+
+                        <div class="kobj-setting-item">
+                            <label for="objective-injection-frequency" class="kobj-setting-label">태스크 주입 빈도</label>
+                            <div class="kobj-setting-control">
+                                <input id="objective-injection-frequency" class="text_pole kobj-num-input" type="number" min="1" max="99" value="1" />
+                                <span class="kobj-hint">태스크 지시문을 몇 턴마다 넣을지 설정 (1 = 매 턴)</span>
+                            </div>
+                        </div>
+
+                        <div class="kobj-setting-item">
+                            <label for="objective-prompt-role" class="kobj-setting-label">프롬프트 역할 (Role)</label>
+                            <div class="kobj-setting-control">
+                                <select id="objective-prompt-role" class="text_pole kobj-select">
+                                    <option value="assistant">Assistant</option>
+                                    <option value="user">User</option>
+                                    <option value="system">System</option>
+                                </select>
+                                <span class="kobj-hint">컨텍스트에 주입될 때의 메시지 역할</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="kobj-setting-checkrow">
+                        <label class="checkbox_label">
+                            <input id="objective-swipes-decrement" type="checkbox">
+                            <span>리롤(스와이프)도 완료 체크 카운트에 포함</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="kobj-card">
+                    <div class="kobj-section-title">컨텍스트 포함 설정</div>
+
+                    <!-- 최근 완료된 태스크 -->
+                    <div class="kobj-context-group">
+                        <label class="checkbox_label">
+                            <input id="objective-show-completed" type="checkbox">
+                            <span>최근 완료된 태스크를 프롬프트에 포함</span>
+                        </label>
+                        <div class="kobj-context-row">
+                            <label for="objective-completed-count">포함 개수:</label>
+                            <input id="objective-completed-count" class="text_pole kobj-num-input" type="number" min="1" max="10" value="3" />
+                            <input id="objective-view-completed" class="menu_button kobj-btn kobj-btn-sm" type="button" value="목록 보기" />
+                            <input id="objective-purge-completed" class="menu_button kobj-btn kobj-btn-sm kobj-btn-danger" type="button" value="기록 비우기" />
+                        </div>
+                    </div>
+
+                    <!-- 예정된 태스크 -->
+                    <div class="kobj-context-group">
+                        <label class="checkbox_label">
+                            <input id="objective-show-upcoming" type="checkbox">
+                            <span>예정된(다음) 태스크를 프롬프트에 포함</span>
+                        </label>
+                        <div class="kobj-context-row">
+                            <label for="objective-upcoming-count">포함 개수:</label>
+                            <input id="objective-upcoming-count" class="text_pole kobj-num-input" type="number" min="1" max="10" value="3" />
+                            <input id="objective-view-upcoming" class="menu_button kobj-btn kobj-btn-sm" type="button" value="목록 보기" />
+                            <input id="objective-purge-upcoming" class="menu_button kobj-btn kobj-btn-sm kobj-btn-danger" type="button" value="목록 비우기" />
+                        </div>
+                    </div>
+                </div>
+
+                <div class="kobj-card">
+                    <div class="kobj-section-title">프롬프트 · 템플릿 · 데이터 관리</div>
+                    <div class="kobj-btn-row">
+                        <input id="objective_prompt_edit" class="menu_button kobj-btn" type="button" value="프롬프트 관리" />
+                        <input id="objective_templates" class="menu_button kobj-btn" type="button" value="템플릿 관리" />
+                        <input id="objective_export" class="menu_button kobj-btn" type="button" value="내보내기" />
+                        <input id="objective_import" class="menu_button kobj-btn" type="button" value="가져오기" />
+                        <input id="objective_statistics" class="menu_button kobj-btn" type="button" value="통계 보기" />
+                    </div>
+                </div>
             </div>
         </div>
     </div>
