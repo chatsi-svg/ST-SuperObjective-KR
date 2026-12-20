@@ -39,41 +39,70 @@
         <div id="objectiveExtensionDrawerContents" class="kobj-body">
             <!-- 1. 메인 뷰 -->
             <div id="kobj-main-view" class="kobj-view">
+                <!-- 하위 시나리오 편집창 진입 시 상단 배너 -->
+                <div id="objective-parent" class="kobj-parent-banner" style="display: none;">
+                    <i class="objective-task-button fa-solid fa-circle-left" title="상위 시나리오로 이동"></i>
+                    <span class="kobj-submode-badge">하위 시나리오 편집창</span>
+                    <span>상위 시나리오로 돌아가기</span>
+                </div>
+
+                <!-- 최종 목표 / 상위 시나리오 카드 -->
                 <div class="kobj-card">
-                    <label for="objective-text" class="kobj-label">최종 목표</label>
+                    <label id="kobj-objective-label" for="objective-text" class="kobj-label">최종 목표</label>
                     <textarea id="objective-text" class="text_pole kobj-textarea" rows="3" placeholder="원하는 최종 목표나 큰 줄기를 입력한 뒤 시나리오를 생성하세요. AI가 단계별로 목표를 달성하려 시도합니다."></textarea>
 
                     <div class="kobj-btn-row">
                         <input id="objective-generate" class="menu_button kobj-btn" type="button" value="시나리오 자동 생성" />
                         <input id="objective-generate-more" class="menu_button kobj-btn" type="button" value="시나리오 추가 생성" />
                         <input id="objective-clear" class="menu_button kobj-btn kobj-btn-danger" type="button" value="전체 초기화" />
-                        <label class="checkbox_label kobj-checkbox-inline">
-                            <input id="objective-hide-tasks" type="checkbox">
-                            <span>목표 숨기기</span>
-                        </label>
+                    </div>
+
+                    <!-- 시나리오 생성 참고 장르·분위기 접이식 바 -->
+                    <div class="kobj-ref-wrapper">
+                        <button id="kobj-ref-toggle" class="kobj-ref-toggle" type="button">
+                            <i id="kobj-ref-chevron" class="fa-solid fa-chevron-right"></i>
+                            <span>시나리오 생성 참고 장르 · 분위기</span>
+                            <span id="kobj-ref-summary" class="kobj-ref-summary"></span>
+                        </button>
+                        <div id="kobj-ref-panel" class="kobj-ref-panel" style="display: none;">
+                            <div class="kobj-ref-group">
+                                <span class="kobj-ref-group-label">장르</span>
+                                <div id="kobj-genre-chips" class="kobj-chip-list"></div>
+                            </div>
+                            <div class="kobj-ref-group">
+                                <span class="kobj-ref-group-label">분위기</span>
+                                <div id="kobj-mood-chips" class="kobj-chip-list"></div>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
-                <!-- 하위 시나리오 탐색 시 상위 이동 배너 -->
-                <div id="objective-parent" class="kobj-parent-banner" style="display: none;">
-                    <i class="objective-task-button fa-solid fa-circle-left" title="상위 시나리오로 이동"></i>
-                    <span>상위 시나리오로 돌아가기</span>
-                </div>
-
-                <!-- 시나리오 리스트 카드 (진행률 바 + 필터/정렬 + 시나리오 목록) -->
+                <!-- 시나리오 진행률 + 3단 상시 요약 + 전체 펼치기 카드 -->
                 <div class="kobj-card kobj-tasks-card">
-                    <div id="objective-tasks" class="kobj-tasks-list"></div>
-                </div>
+                    <!-- 진행률 바 (JS가 #objective-progress-container를 #kobj-summary-view 앞에 삽입) -->
 
-                <!-- 하단 상태 바 -->
-                <div class="kobj-footer-bar">
-                    <div class="kobj-counter-text">
-                        다음 AI 완료 체크까지 남은 메시지: <span id="objective-counter">0</span>
+                    <!-- 3단 상시 요약 뷰 (지난 스토리 / 현재 진행 중 / 이후 스토리) -->
+                    <div id="kobj-summary-view" class="kobj-summary-view"></div>
+
+                    <!-- 현재 진행 중 시나리오 하단 판정 바 (단일 ID 유지) -->
+                    <div id="kobj-active-check-bar" class="kobj-active-check-bar">
+                        <div class="kobj-counter-text">
+                            다음 AI 자동 판정까지 남은 메시지: <span id="objective-counter">0</span>
+                        </div>
+                        <button id="kobj-manual-check-btn" class="menu_button kobj-btn kobj-btn-sm" type="button" title="남은 턴을 기다리지 않고 지금 즉시 AI에게 완료 여부를 확인시킵니다">
+                            <i class="fa-regular fa-square-check"></i>
+                            <span>지금 바로 판정</span>
+                        </button>
                     </div>
-                    <button id="kobj-manual-check-btn" class="menu_button kobj-btn kobj-btn-sm" type="button" title="지금 바로 AI에게 현재 시나리오 완료 여부를 확인시킵니다">
-                        <i class="fa-regular fa-square-check"></i>
-                        <span>지금 완료 체크</span>
+
+                    <!-- 전체 시나리오 접기/펼치기 바 -->
+                    <button id="kobj-toggle-all-tasks" class="kobj-expand-all-btn" type="button" style="display: none;">
+                        <span id="kobj-toggle-all-label">전체 시나리오 펼치기</span>
+                        <i id="kobj-toggle-all-icon" class="fa-solid fa-chevron-down"></i>
                     </button>
+
+                    <!-- 전체 시나리오 목록 (기본 접힘, 펼치기 시 전체 순서대로 표시) -->
+                    <div id="objective-tasks" class="kobj-tasks-list"></div>
                 </div>
             </div>
 
@@ -87,8 +116,9 @@
                     <span class="kobj-hint">설정은 변경 즉시 자동 저장됩니다</span>
                 </div>
 
+                <!-- 연결 모델 및 판정 방식 설정 -->
                 <div class="kobj-card">
-                    <div class="kobj-section-title">연결 모델 설정</div>
+                    <div class="kobj-section-title">연결 모델 및 완료 판정 방식</div>
 
                     <div class="kobj-setting-grid">
                         <div class="kobj-setting-item">
@@ -97,7 +127,7 @@
                                 <select id="kobj-gen-profile" class="text_pole kobj-select">
                                     <option value="">현재 메인(롤플) 모델 사용</option>
                                 </select>
-                                <span class="kobj-hint">시나리오 자동/추가 생성 시 사용할 연결 프로필</span>
+                                <span class="kobj-hint">시나리오 자동/추가 생성 시 사용 (캐시트·펠소시트 참고)</span>
                             </div>
                         </div>
 
@@ -107,18 +137,44 @@
                                 <select id="kobj-check-profile" class="text_pole kobj-select">
                                     <option value="">현재 메인(롤플) 모델 사용</option>
                                 </select>
-                                <span class="kobj-hint">기본 완료 여부 판정에 사용할 연결 프로필</span>
+                                <span class="kobj-hint">별도 연결 프로필 선택 시 최근 채팅만 읽어 토큰을 절약합니다. (롤플 메인 모델은 전체 컨텍스트를 읽어 토큰 소모가 크므로 비권장)</span>
                             </div>
                         </div>
                     </div>
 
+                    <!-- 1차: 롤플 안에서 태그 판정 -->
                     <div class="kobj-setting-checkrow">
                         <label class="checkbox_label">
-                            <input id="kobj-jev-enabled" type="checkbox">
-                            <span>Jev 보조 판정 함께 사용 (기본 판정 + Jev 이중 판정)</span>
+                            <input id="kobj-tag-check-enabled" type="checkbox">
+                            <span>롤플 안에서 판정 (응답 끝 태그 사용 · 추가 API 미사용)</span>
                         </label>
+                        <div class="kobj-hint" style="margin-top: 3px; padding-left: 22px;">
+                            1차로 롤플 AI 응답 끝의 완료 태그를 감지해 즉시 판정하며, 누락 시 아래 2차 판정이 자연스럽게 백업 동작합니다.
+                        </div>
                     </div>
 
+                    <!-- 2차: 주기적 판정 방식 & 최근 메시지 개수 -->
+                    <div class="kobj-setting-grid">
+                        <div class="kobj-setting-item">
+                            <label for="kobj-check-mode" class="kobj-setting-label">2차 판정 방식 (완료 체크 빈도마다 실행)</label>
+                            <select id="kobj-check-mode" class="text_pole kobj-select">
+                                <option value="base">기본 판정</option>
+                                <option value="jev_dual">제브 이중 판정 (기본+Jev)</option>
+                                <option value="jev_only">제브로만 판정 (Jev 단독)</option>
+                            </select>
+                            <span class="kobj-hint">완료 체크 빈도에 맞춰 최근 채팅만 판정합니다. (이중 판정: 기본+Jev 합의 / 단독 판정: Jev만 사용)</span>
+                        </div>
+
+                        <div class="kobj-setting-item">
+                            <label for="kobj-check-msg-count" class="kobj-setting-label">판정 시 읽을 최근 채팅 수</label>
+                            <div class="kobj-setting-control">
+                                <input id="kobj-check-msg-count" class="text_pole kobj-num-input" type="number" min="2" max="30" value="6" />
+                                <span class="kobj-hint">별도 프로필 및 Jev 판정 시 전송할 최근 메시지 개수</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Jev 세부 설정 (제브 이중 판정 / 제브로만 판정 선택 시 표시) -->
                     <div id="kobj-jev-box" class="kobj-gemini-box" style="display: none;">
                         <div class="kobj-setting-grid">
                             <div class="kobj-setting-item">
@@ -172,6 +228,7 @@
                     </div>
                 </div>
 
+                <!-- 기본 동작 설정 -->
                 <div class="kobj-card">
                     <div class="kobj-section-title">기본 동작 설정</div>
 
@@ -188,7 +245,7 @@
                             <label for="objective-check-frequency" class="kobj-setting-label">완료 체크 빈도 (메시지 수)</label>
                             <div class="kobj-setting-control">
                                 <input id="objective-check-frequency" class="text_pole kobj-num-input" type="number" min="0" max="99" />
-                                <span class="kobj-hint">0 = 자동 체크 비활성화</span>
+                                <span class="kobj-hint">0 = 주기적 자동 체크 비활성화 (Jev도 이 빈도에 따라 동작)</span>
                             </div>
                         </div>
 
@@ -228,6 +285,7 @@
                     </div>
                 </div>
 
+                <!-- 컨텍스트 포함 설정 -->
                 <div class="kobj-card">
                     <div class="kobj-section-title">컨텍스트 포함 설정</div>
 
@@ -260,6 +318,7 @@
                     </div>
                 </div>
 
+                <!-- 관리 도구 -->
                 <div class="kobj-card">
                     <div class="kobj-section-title">프롬프트 · 템플릿 · 데이터 관리</div>
                     <div class="kobj-btn-row">

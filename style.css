@@ -355,9 +355,292 @@
 }
 
 .objective-task-highlight {
-    border: 1.5px solid #4c7bd9 !important;
-    background-color: #eef4ff !important;
-    box-shadow: 0 0 0 2px rgba(76, 123, 217, 0.12);
+    border: 1.5px solid #3b6fd8 !important;
+    background-color: #eaf2ff !important;
+    color: #0f172a !important;
+    font-size: 15px !important;
+    font-weight: 700 !important;
+    box-shadow: 0 0 0 2px rgba(59, 111, 216, 0.14);
+}
+
+/* 완료된 시나리오 항목 시각 구분 */
+.kobj-task-completed {
+    background-color: #eef5f0 !important;
+    border-color: #cfe0d4 !important;
+}
+
+.kobj-task-completed .objective-task {
+    color: #637369;
+    text-decoration: line-through;
+    background-color: transparent !important;
+    border-color: transparent !important;
+}
+
+/* 하위 시나리오 편집창 배지 */
+.kobj-submode-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #3b6fd8;
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+/* 참고 장르 · 분위기 접이식 바 */
+.kobj-ref-wrapper {
+    border-top: 1px solid #e2e6eb;
+    padding-top: 8px;
+    margin-top: 2px;
+}
+
+.kobj-ref-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    background: transparent;
+    border: none;
+    padding: 2px 4px;
+    color: #475467;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.kobj-ref-toggle:hover {
+    color: #1f2328;
+}
+
+.kobj-ref-summary {
+    font-size: 12px;
+    font-weight: 500;
+    color: #3b6fd8;
+}
+
+.kobj-ref-panel {
+    margin-top: 8px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: #ffffff;
+    border: 1px solid #e1e5ea;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.kobj-ref-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.kobj-ref-group-label {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #57606a;
+}
+
+.kobj-chip-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+}
+
+.kobj-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    font-weight: 500;
+    background: #f3f5f8;
+    color: #344054;
+    border: 1px solid #d5dbe3;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.kobj-chip:hover {
+    background: #e8edf5;
+}
+
+.kobj-chip.is-selected {
+    background: #e7f0ff;
+    color: #1d4ed8;
+    border-color: #6b97eb;
+    font-weight: 600;
+}
+
+.kobj-chip-add {
+    background: #ffffff;
+    border-style: dashed;
+    color: #57606a;
+}
+
+/* 3단 상시 요약 뷰 */
+.kobj-summary-view {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+}
+
+.kobj-summary-section {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 8px 2px;
+}
+
+.kobj-summary-label {
+    font-size: 12px;
+    font-weight: 700;
+    color: #667085;
+    letter-spacing: -0.1px;
+}
+
+.kobj-summary-label.is-current-label {
+    color: #2563eb;
+}
+
+.kobj-soft-divider {
+    border: none;
+    border-top: 1px solid #e4e8ee;
+    margin: 2px 0;
+}
+
+.kobj-summary-item {
+    padding: 8px 11px;
+    border-radius: 8px;
+    font-size: 13.5px;
+    line-height: 1.45;
+    word-break: break-word;
+}
+
+.kobj-summary-item.is-completed {
+    background: #eef5f0;
+    border: 1px solid #d2e2d7;
+    color: #5e6d63;
+    text-decoration: line-through;
+}
+
+.kobj-summary-item.is-current {
+    background: #eaf2ff;
+    border: 1.5px solid #3b6fd8;
+    color: #0f172a;
+    font-size: 15px;
+    font-weight: 700;
+    padding: 10px 12px;
+    box-shadow: 0 2px 8px rgba(59, 111, 216, 0.1);
+}
+
+.kobj-summary-item.is-upcoming {
+    background: #ffffff;
+    border: 1px solid #e1e5ea;
+    color: #344054;
+}
+
+.kobj-summary-empty {
+    font-size: 13px;
+    color: #8c959f;
+    padding: 4px 2px;
+}
+
+/* 현재 진행 중 시나리오 하단 통합 판정 바 */
+.kobj-active-check-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 11px;
+    border-radius: 8px;
+    background: #ffffff;
+    border: 1px solid #dbe4f3;
+}
+
+/* 전체 펼치기 토글 버튼 */
+.kobj-expand-all-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+    padding: 7px 10px;
+    border-radius: 8px;
+    border: 1px solid #d5dbe3;
+    background: #ffffff;
+    color: #344054;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.15s ease;
+}
+
+.kobj-expand-all-btn:hover {
+    background: #eaeef3;
+}
+
+/* 바깥 줄 인라인 하위 시나리오 펼치기 */
+.kobj-sub-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    border: 1px solid #c9d8f0;
+    background: #edf3fc;
+    color: #2452a6;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.kobj-sub-toggle:hover {
+    background: #dce8fb;
+}
+
+.kobj-subtasks-preview {
+    margin: 6px 0 2px 26px;
+    padding-left: 10px;
+    border-left: 2px solid #d0dcf2;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.kobj-subtask-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    font-size: 13px;
+    background: #f8fafc;
+    border: 1px solid #e4e8ee;
+    color: #344054;
+}
+
+.kobj-subtask-row.is-completed {
+    background: #eef5f0;
+    border-color: #d2e2d7;
+    color: #637369;
+    text-decoration: line-through;
+}
+
+.kobj-subtask-row.is-current {
+    background: #eaf2ff;
+    border-color: #3b6fd8;
+    color: #0f172a;
+    font-weight: 700;
 }
 
 .objective-task-button {
