@@ -621,10 +621,58 @@
     color: #1f2328 !important;
 }
 
-/* 통계 및 보조 모달 (화이트 · 연회색 테마 통일) */
-.objective_statistics_modal {
+/* 통계 및 보조 모달 (외곽 팝업 배경까지 화이트 · 연회색 테마 통일) */
+.popup:has(.objective_statistics_modal),
+.popup:has(.objective_prompt_modal),
+.popup:has(.objective_templates_modal),
+.popup:has(.objective_duration_modal) {
+    background-color: #ffffff !important;
+    background-image: none !important;
+    color: #1f2328 !important;
+    border: 1px solid #d5dbe3 !important;
+}
+
+.popup:has(.objective_statistics_modal) .popup-body,
+.popup:has(.objective_prompt_modal) .popup-body,
+.popup:has(.objective_templates_modal) .popup-body,
+.popup:has(.objective_duration_modal) .popup-body {
+    background-color: #ffffff !important;
+    color: #1f2328 !important;
+}
+
+.objective_statistics_modal,
+.objective_prompt_modal,
+.objective_templates_modal,
+.objective_duration_modal {
+    background-color: #ffffff;
     color: #1f2328;
     font-size: 14px;
+    padding: 8px;
+    border-radius: 10px;
+}
+
+.objective_prompt_modal .text_pole,
+.objective_templates_modal .text_pole,
+.objective_duration_modal .text_pole {
+    background-color: #ffffff;
+    color: #1f2328;
+    border: 1px solid #cfd6de;
+}
+
+.objective_statistics_modal .menu_button,
+.objective_prompt_modal .menu_button,
+.objective_templates_modal .menu_button,
+.objective_duration_modal .menu_button {
+    background-color: #ffffff;
+    color: #1f2328;
+    border: 1px solid #cfd6de;
+}
+
+.objective_statistics_modal .menu_button:hover,
+.objective_prompt_modal .menu_button:hover,
+.objective_templates_modal .menu_button:hover,
+.objective_duration_modal .menu_button:hover {
+    background-color: #eaeef3;
 }
 
 .objective_statistics_modal h4 {
