@@ -100,31 +100,20 @@ async function applyTranslationView() {
                     .removeClass('kobj-translated-task');
             }
         }
-        $('#kobj-summary-view .kobj-summary-item[data-task-id]').each(function () {
-            const orig = $(this).attr('data-orig-text');
-            if (orig !== undefined) {
-                $(this).text(orig).removeAttr('title');
-            }
-        });
         return;
     }
 
     // 번역 보기 ON: 원문은 그대로 두고 화면 텍스트만 한국어로 덮어씌움
     toastr.info('시나리오 목록을 한국어로 번역하는 중...');
     await Promise.all(currentObjective.children.map(async (task) => {
+        const span = $(`#objective-task-description-${task.id}`);
+        if (!span.length) return;
         const ko = await translateTextToKorean(task.description);
         if (!isTranslatedView) return;
-        const span = $(`#objective-task-description-${task.id}`);
-        if (span.length) {
-            span.text(ko)
-                .attr('contenteditable', 'false')
-                .attr('title', `원문: ${task.description}`)
-                .addClass('kobj-translated-task');
-        }
-        const summaryEl = $(`#kobj-summary-view .kobj-summary-item[data-task-id="${task.id}"]`);
-        if (summaryEl.length) {
-            summaryEl.text(ko).attr('title', `원문: ${task.description}`);
-        }
+        span.text(ko)
+            .attr('contenteditable', 'false')
+            .attr('title', `원문: ${task.description}`)
+            .addClass('kobj-translated-task');
     }));
 }
 
@@ -289,7 +278,7 @@ const JEV_STRICTNESS = {
     strict: {
         label: '엄격',
         threshold: 0.80,
-        instructions: 'Strictly audit whether the narrative objective "[{{task}}]" has been 100% concluded with explicit on-screen action and clear resolution—not merely planned, promised, or partially started.',
+        instructions: 'Strictly audit whether the narrative objective "[{{task}}]" has been 100% concluded with explicit on-screen action and clear resolution. Distinguish actual completed actions/events from mere plans, promises, or intentions.',
         criteria: {
             true: 'The objective has been completely and explicitly finished on-screen with unambiguous narrative closure.',
             false: 'The objective is still in progress, only partially done, merely discussed/planned, interrupted, or lacks full resolution.',
@@ -299,7 +288,7 @@ const JEV_STRICTNESS = {
         label: '균형',
         threshold: 0.65,
         soloThreshold: 0.85,
-        instructions: 'Evaluate whether the core milestone of "[{{task}}]" has been meaningfully accomplished in the recent roleplay so the story can naturally advance to the next beat.',
+        instructions: 'Evaluate whether the core milestone of "[{{task}}]" has been meaningfully accomplished in the recent roleplay so the story can naturally advance. Distinguish actual completed actions/events from mere plans or intentions.',
         criteria: {
             true: 'The core goal of the objective has been achieved in the conversation and the scene is ready to move forward.',
             false: 'The core goal has not been achieved yet or is still actively unfolding in the scene.',
@@ -535,7 +524,8 @@ async function evaluateWithJev() {
 
     const model = (jev.selectedModels[providerKey] || 'jev-latest').trim() || 'jev-latest';
     const strictCfg = JEV_STRICTNESS[jev.strictness] || JEV_STRICTNESS.balanced;
-    const instructions = substituteParamsPrompts(jev.prompt || strictCfg.instructions, true);
+    const rawJevPrompt = (objectivePrompts?.jevCheck || jev.prompt || strictCfg.instructions).trim() || strictCfg.instructions;
+    const instructions = substituteParamsPrompts(rawJevPrompt, true);
     const recentChat = getRecentChatContextText(getCheckMsgCount()) || 'No conversation yet.';
 
     try {
@@ -1236,9 +1226,11 @@ class ObjectiveTask {
     }
 
     // Add a single task to the UI and attach event listeners for user edits
-    addUiElement() {
+    addUiElement(targetContainer = null) {
         const hasChildren = this.children.length > 0;
+        const isSubMode = Boolean(currentObjective && currentObjective.parentId !== '');
         const branchTitle = hasChildren ? '하위 시나리오 편집창 열기' : '하위 시나리오 생성하기';
+        const subPrefixHtml = isSubMode ? '<span class="kobj-sub-prefix" title="하위 시나리오">ㄴ</span>' : '';
         const subToggleHtml = hasChildren
             ? `<button id="objective-task-subtoggle-${this.id}" type="button" class="kobj-sub-toggle" title="하위 시나리오 목록 펼치기/접기"><i class="fa-solid fa-chevron-right"></i><span>${this.children.length}</span></button>`
             : '';
@@ -1247,6 +1239,7 @@ class ObjectiveTask {
         <div id="objective-task-item-${this.id}" class="objective-task-item${this.completed ? ' kobj-task-completed' : ''}">
             <div id="objective-task-label-${this.id}" class="flex1 checkbox_label alignItemsCenter">
                 <div id="objective-task-drag-${this.id}" class="objective-task-button fa-solid fa-grip-vertical fa-fw fa-lg" title="드래그하여 순서 변경"></div>
+                ${subPrefixHtml}
                 <input id="objective-task-complete-${this.id}" type="checkbox" ${this.completed ? 'checked' : ''}>
                 <span id="objective-task-description-${this.id}" class="text_pole objective-task" contenteditable="true">${this.description}</span>
                 ${subToggleHtml}
@@ -1260,7 +1253,8 @@ class ObjectiveTask {
         `;
 
         // Add the filled out template
-        $('#objective-tasks').append(template);
+        const container = targetContainer && targetContainer.length ? targetContainer : $('#objective-tasks');
+        container.append(template);
 
         if (hasChildren) {
             const subListEl = $(`#objective-task-sublist-${this.id}`);
@@ -1270,6 +1264,7 @@ class ObjectiveTask {
                 const iconClass = child.completed ? 'fa-solid fa-check' : (isChildCurrent ? 'fa-solid fa-play' : 'fa-regular fa-circle');
                 subListEl.append(
                     $('<div>', { class: `kobj-subtask-row ${rowClass}` })
+                        .append($('<span>', { class: 'kobj-sub-prefix', text: 'ㄴ' }))
                         .append($('<i>', { class: iconClass, style: 'font-size: 11px; flex-shrink: 0;' }))
                         .append($('<span>', { text: child.description || '(빈 시나리오)' }))
                 );
@@ -1599,19 +1594,24 @@ function onEditPromptClick() {
             <label for="objective-prompt-completed-tasks">완료된 시나리오 포함 프롬프트</label>
             <textarea id="objective-prompt-completed-tasks" type="text" class="text_pole textarea_compact" rows="6"></textarea>
             <label for="objective-prompt-upcoming-tasks">예정된 시나리오 포함 프롬프트</label>
-            <textarea id="objective-prompt-upcoming-tasks" type="text" class="text_pole textarea_compact" rows="6"></textarea>
+            <textarea id="objective-prompt-upcoming-tasks" type="text" class="text_pole textarea_compact" rows="4"></textarea>
+            <label for="objective-prompt-jev">Jev 판정 지시문 (noul instructions)</label>
+            <textarea id="objective-prompt-jev" type="text" class="text_pole textarea_compact" rows="4"></textarea>
         </div>
     </div>`;
     callGenericPopup(popupText, POPUP_TYPE.TEXT, '', { allowVerticalScrolling: true, wide: true });
     populateCustomPrompts(selectedCustomPrompt);
 
     // Set current values
+    const jev = ensureJevSettings();
+    const jevDefaultForLevel = (JEV_STRICTNESS[jev.strictness] || JEV_STRICTNESS.balanced).instructions;
     $('#objective-prompt-generate').val(objectivePrompts.createTask);
     $('#objective-prompt-additional').val(objectivePrompts.additionalTasks || defaultPrompts.additionalTasks);
     $('#objective-prompt-check').val(objectivePrompts.checkTaskCompleted);
     $('#objective-prompt-extension-prompt').val(objectivePrompts.currentTask);
     $('#objective-prompt-completed-tasks').val(objectivePrompts.completedTasks || defaultPrompts.completedTasks);
     $('#objective-prompt-upcoming-tasks').val(objectivePrompts.upcomingTasks || defaultPrompts.upcomingTasks);
+    $('#objective-prompt-jev').val(objectivePrompts.jevCheck || jev.prompt || jevDefaultForLevel);
 
     // Handle value updates
     $('#objective-prompt-generate').on('input', () => {
@@ -1644,6 +1644,14 @@ function onEditPromptClick() {
         saveState();
         setCurrentTask();
     });
+    $('#objective-prompt-jev').on('input', () => {
+        const val = String($('#objective-prompt-jev').val());
+        objectivePrompts.jevCheck = val;
+        const jev = ensureJevSettings();
+        jev.prompt = val;
+        saveState();
+        saveSettingsDebounced();
+    });
 
     // Handle new
     $('#objective-custom-prompt-new').on('click', () => {
@@ -1672,18 +1680,22 @@ function onEditPromptClick() {
 
     // 기본 영문 프롬프트 복원
     $('#objective-custom-prompt-reset').on('click', () => {
-        objectivePrompts = { ...defaultPrompts };
-        extension_settings.objective.customPrompts.default = { ...defaultPrompts };
+        const jev = ensureJevSettings();
+        const jevDefault = (JEV_STRICTNESS[jev.strictness] || JEV_STRICTNESS.balanced).instructions;
+        objectivePrompts = { ...defaultPrompts, jevCheck: jevDefault };
+        jev.prompt = jevDefault;
+        extension_settings.objective.customPrompts.default = { ...defaultPrompts, jevCheck: jevDefault };
         $('#objective-prompt-generate').val(objectivePrompts.createTask);
         $('#objective-prompt-additional').val(objectivePrompts.additionalTasks);
         $('#objective-prompt-check').val(objectivePrompts.checkTaskCompleted);
         $('#objective-prompt-extension-prompt').val(objectivePrompts.currentTask);
         $('#objective-prompt-completed-tasks').val(objectivePrompts.completedTasks);
         $('#objective-prompt-upcoming-tasks').val(objectivePrompts.upcomingTasks);
+        $('#objective-prompt-jev').val(jevDefault);
         saveState();
         saveSettingsDebounced();
         setCurrentTask();
-        toastr.success('원본 영어 프롬프트로 복원되었습니다.');
+        toastr.success('원본 영어 프롬프트 및 Jev 강도 기본 지시문으로 복원되었습니다.');
     });
 
     // Handle load
@@ -1965,8 +1977,14 @@ function loadCustomPrompt() {
     $('#objective-prompt-extension-prompt').val(objectivePrompts.currentTask);
     $('#objective-prompt-completed-tasks').val(objectivePrompts.completedTasks || defaultPrompts.completedTasks);
     $('#objective-prompt-upcoming-tasks').val(objectivePrompts.upcomingTasks || defaultPrompts.upcomingTasks);
+    const jev = ensureJevSettings();
+    const jevFallback = (JEV_STRICTNESS[jev.strictness] || JEV_STRICTNESS.balanced).instructions;
+    const loadedJevPrompt = objectivePrompts.jevCheck || jevFallback;
+    jev.prompt = loadedJevPrompt;
+    $('#objective-prompt-jev').val(loadedJevPrompt);
 
     saveState();
+    saveSettingsDebounced();
     setCurrentTask();
 }
 
@@ -2077,111 +2095,19 @@ function debugObjectiveExtension() {
 globalThis.debugObjectiveExtension = debugObjectiveExtension;
 
 
-function renderSummaryView() {
-    const summaryEl = $('#kobj-summary-view');
-    const toggleBtn = $('#kobj-toggle-all-tasks');
-    const tasksEl = $('#objective-tasks');
-    if (summaryEl.length === 0) return;
-
-    const children = currentObjective?.children || [];
-    if (children.length === 0) {
-        summaryEl.hide().empty();
-        toggleBtn.hide();
-        tasksEl.show();
-        return;
-    }
-
-    // 현재 진행 중 시나리오 인덱스 찾기
-    let activeIdx = children.findIndex(t => currentTask && t.id === currentTask.id);
-    if (activeIdx === -1) {
-        activeIdx = children.findIndex(t => !t.completed);
-    }
-    if (activeIdx === -1) {
-        activeIdx = children.length - 1;
-    }
-
-    // 지난 스토리: 현재 인덱스 이전의 가장 최근 완료된 시나리오 1개
-    let prevTask = null;
-    for (let i = activeIdx - 1; i >= 0; i--) {
-        if (children[i].completed) {
-            prevTask = children[i];
-            break;
-        }
-    }
-    if (!prevTask) {
-        for (let i = children.length - 1; i >= 0; i--) {
-            if (children[i].completed && i !== activeIdx) {
-                prevTask = children[i];
-                break;
-            }
-        }
-    }
-
-    const activeTask = children[activeIdx] || null;
-
-    // 이후 스토리: 현재 인덱스 다음의 첫 미완료 시나리오 1개
-    let nextTask = null;
-    for (let i = activeIdx + 1; i < children.length; i++) {
-        if (!children[i].completed) {
-            nextTask = children[i];
-            break;
-        }
-    }
-
-    const makeItemHtml = (task, cls) => {
-        if (!task) return '<div class="kobj-summary-empty">없음</div>';
-        const safeText = $('<div>').text(task.description || '(빈 시나리오)').html();
-        return `<div class="kobj-summary-item ${cls}" data-task-id="${task.id}" data-orig-text="${safeText.replace(/"/g, '&quot;')}">${safeText}</div>`;
-    };
-
-    summaryEl.empty().append(`
-        <div class="kobj-summary-section">
-            <div class="kobj-summary-label">지난 스토리</div>
-            ${makeItemHtml(prevTask, 'is-completed')}
-        </div>
-        <hr class="kobj-soft-divider">
-        <div id="kobj-summary-current-section" class="kobj-summary-section">
-            <div class="kobj-summary-label is-current-label">현재 진행 중</div>
-            ${makeItemHtml(activeTask, activeTask?.completed ? 'is-completed' : 'is-current')}
-        </div>
-        <hr class="kobj-soft-divider">
-        <div class="kobj-summary-section">
-            <div class="kobj-summary-label">이후 스토리</div>
-            ${makeItemHtml(nextTask, 'is-upcoming')}
-        </div>
-    `);
-
-    // #kobj-active-check-bar를 현재 진행 중 섹션 바로 아래에 통합 배치
-    const checkBar = $('#kobj-active-check-bar');
-    if (checkBar.length) {
-        if (!isExpandedAllTasks) {
-            $('#kobj-summary-current-section').append(checkBar);
-        } else {
-            toggleBtn.before(checkBar);
-        }
-    }
-
-    summaryEl.toggle(!isExpandedAllTasks);
-    tasksEl.toggle(isExpandedAllTasks);
-    toggleBtn.show();
-    $('#kobj-toggle-all-label').text(
-        isExpandedAllTasks ? `요약 보기 (전체 ${children.length}개)` : `전체 시나리오 펼치기 (${children.length}개)`
-    );
-    $('#kobj-toggle-all-icon')
-        .toggleClass('fa-chevron-down', !isExpandedAllTasks)
-        .toggleClass('fa-chevron-up', isExpandedAllTasks);
-}
-
-// Populate UI task list
+// Populate UI task list (통합 3단 구조: 지난 스토리 / 현재 진행 중 / 이후 스토리)
 function updateUiTaskList() {
-    // Clear existing task list
-    $('#objective-tasks').empty();
+    // 중요: #objective-tasks를 비우기 전에 #kobj-active-check-bar를 안전하게 분리해 DOM 소실 방지
+    const checkBar = $('#kobj-active-check-bar').detach();
+    const tasksEl = $('#objective-tasks');
+    const toggleBtn = $('#kobj-toggle-all-tasks');
 
-    // Remove existing filter/sort controls to prevent duplication
+    tasksEl.empty();
     $('#objective-filter-sort').remove();
 
     // 하위 시나리오 편집창 여부 표시 및 라벨/버튼 전환
     const isSubMode = Boolean(currentObjective && currentObjective.parentId !== '');
+    tasksEl.toggleClass('is-submode', isSubMode);
     if (isSubMode) {
         $('#objective-parent').show();
         $('#kobj-objective-label').text('선택한 상위 시나리오 (이 항목의 하위 시나리오 생성·편집)');
@@ -2197,34 +2123,101 @@ function updateUiTaskList() {
     // Show the objective text in the text area
     $('#objective-text').val(currentObjective ? currentObjective.description : '');
 
-    // Show/hide Generate More Tasks button based on whether there are existing tasks
-    if (currentObjective && currentObjective.children.length > 0) {
+    const children = currentObjective?.children || [];
+    if (children.length > 0) {
         $('#objective-generate-more').show();
+
+        // 현재 진행 중 시나리오 결정 (첫 미완료 우선, 전부 완료면 마지막 항목)
+        let activeIdx = children.findIndex(t => currentTask && t.id === currentTask.id && !t.completed);
+        if (activeIdx === -1) {
+            activeIdx = children.findIndex(t => !t.completed);
+        }
+        if (activeIdx === -1) {
+            activeIdx = children.length - 1;
+        }
+        const activeTask = children[activeIdx];
+        if (activeTask) {
+            setCurrentTask(activeTask.id, true);
+        }
+
+        // 순서 유지하며 3개 구간 분류
+        const pastTasks = [];
+        const upcomingTasksList = [];
+        for (let i = 0; i < children.length; i++) {
+            if (i === activeIdx) continue;
+            if (children[i].completed) {
+                pastTasks.push(children[i]);
+            } else {
+                upcomingTasksList.push(children[i]);
+            }
+        }
+
+        const pastToShow = isExpandedAllTasks ? pastTasks : (pastTasks.length > 0 ? [pastTasks[pastTasks.length - 1]] : []);
+        const upcomingToShow = isExpandedAllTasks ? upcomingTasksList : (upcomingTasksList.length > 0 ? [upcomingTasksList[0]] : []);
+
+        tasksEl.append(`
+            <div class="kobj-summary-section">
+                <div class="kobj-summary-label">지난 스토리${pastTasks.length > 0 ? ` (${pastTasks.length})` : ''}</div>
+                <div id="kobj-sec-past" class="kobj-section-items"></div>
+            </div>
+            <hr class="kobj-soft-divider">
+            <div id="kobj-sec-current-wrap" class="kobj-summary-section">
+                <div class="kobj-summary-label is-current-label">현재 진행 중</div>
+                <div id="kobj-sec-current" class="kobj-section-items"></div>
+            </div>
+            <hr class="kobj-soft-divider">
+            <div class="kobj-summary-section">
+                <div class="kobj-summary-label">이후 스토리${upcomingTasksList.length > 0 ? ` (${upcomingTasksList.length})` : ''}</div>
+                <div id="kobj-sec-upcoming" class="kobj-section-items"></div>
+            </div>
+        `);
+
+        const pastContainer = $('#kobj-sec-past');
+        const currentContainer = $('#kobj-sec-current');
+        const upcomingContainer = $('#kobj-sec-upcoming');
+
+        if (pastToShow.length > 0) {
+            for (const t of pastToShow) t.addUiElement(pastContainer);
+        } else {
+            pastContainer.append('<div class="kobj-summary-empty">없음</div>');
+        }
+
+        if (activeTask) {
+            activeTask.addUiElement(currentContainer);
+        }
+        if (checkBar.length) {
+            $('#kobj-sec-current-wrap').append(checkBar.show());
+        }
+
+        if (upcomingToShow.length > 0) {
+            for (const t of upcomingToShow) t.addUiElement(upcomingContainer);
+        } else {
+            upcomingContainer.append('<div class="kobj-summary-empty">없음</div>');
+        }
+
+        // 전체 펼치기 / 요약 보기 토글 버튼 (항목이 2개 이상이면 표시)
+        if (children.length > 1) {
+            toggleBtn.show();
+            $('#kobj-toggle-all-label').text(
+                isExpandedAllTasks ? `요약 보기 (전체 ${children.length}개)` : `전체 시나리오 펼치기 (${children.length}개)`
+            );
+            $('#kobj-toggle-all-icon')
+                .toggleClass('fa-chevron-down', !isExpandedAllTasks)
+                .toggleClass('fa-chevron-up', isExpandedAllTasks);
+        } else {
+            toggleBtn.hide();
+        }
     } else {
         $('#objective-generate-more').hide();
-    }
-
-    if (currentObjective && currentObjective.children.length > 0) {
-        // Add tasks to UI
-        for (const task of currentObjective.children) {
-            task.addUiElement();
+        toggleBtn.hide();
+        if (checkBar.length) {
+            toggleBtn.before(checkBar.hide());
         }
-
-        // Find the first incomplete task in the current objective's children
-        const firstIncompleteTask = currentObjective.children.find(task => !task.completed);
-        if (firstIncompleteTask) {
-            setCurrentTask(firstIncompleteTask.id, true);
-        } else if (currentObjective.children.length > 0) {
-            // If all tasks are completed, highlight the first task
-            setCurrentTask(currentObjective.children[0].id, true);
-        }
-    } else {
-        // Show button to add tasks if there are none
-        $('#objective-tasks').append(`
+        tasksEl.append(`
         <input id="objective-task-add-first" type="button" class="menu_button kobj-btn" value="첫 시나리오 추가">
         `);
         $('#objective-task-add-first').on('click', () => {
-            const newTask = currentObjective.addTask('');
+            const newTask = currentObjective.addTask('New Task');
             updateUiTaskList();
             setCurrentTask(newTask.id);
         });
@@ -2236,9 +2229,6 @@ function updateUiTaskList() {
     // Update the progress bar
     updateProgressBar();
 
-    // 3단 상시 요약 뷰 및 전체 펼치기 상태 동기화
-    renderSummaryView();
-
     // 번역 보기가 켜져 있다면 목록 갱신 후에도 번역 표시 유지
     if (isTranslatedView) {
         applyTranslationView();
@@ -2247,74 +2237,43 @@ function updateUiTaskList() {
 
 // Initialize sortable functionality for task items
 function initSortable() {
-    // Check if jQuery UI sortable is available
+    if (!isExpandedAllTasks) return;
     if ($.fn.sortable) {
-        $('#objective-tasks').sortable({
+        $('#kobj-sec-past, #kobj-sec-upcoming').sortable({
             items: '> .objective-task-item',
             handle: '[id^=objective-task-drag-]',
             placeholder: 'ui-sortable-placeholder',
             opacity: 0.7,
             cursor: 'grabbing',
             tolerance: 'pointer',
-            update: function (event, ui) {
-                // Get the new order of task elements
-                const items = $(this).sortable('toArray', { attribute: 'id' });
-
-                // Extract the task IDs from the element IDs
-                const taskIds = items.map(id => parseInt(id.replace('objective-task-item-', '')));
-
-                // Rearrange the children array based on the new order
+            update: function () {
+                const orderedIds = $('#objective-tasks .objective-task-item')
+                    .map((_, el) => parseInt(el.id.replace('objective-task-item-', ''), 10))
+                    .get();
                 const newChildren = [];
-                for (const taskId of taskIds) {
-                    const task = currentObjective.children.find(t => t.id === taskId);
-                    if (task) {
-                        newChildren.push(task);
-                    }
+                for (const id of orderedIds) {
+                    const task = currentObjective.children.find(t => t.id === id);
+                    if (task) newChildren.push(task);
                 }
-
-                // Replace the children array with the new ordered array
-                currentObjective.children = newChildren;
-
-                // Update upcoming tasks list and other UI elements
-                updateUpcomingTasks();
-                updateCompletedTasksCount();
-
-                // Remove all highlights first
-                $('.objective-task').removeClass('objective-task-highlight');
-                $('.objective-task').css({ 'border-color': '', 'border-width': '' });
-
-                // After reordering, always select the first incomplete task based on the new order
-                const firstIncompleteTask = currentObjective.children.find(task => !task.completed);
-                if (firstIncompleteTask) {
-                    // Use setCurrentTask to properly update the current task and apply highlighting
-                    setCurrentTask(firstIncompleteTask.id);
-                } else if (currentObjective.children.length > 0) {
-                    // If all tasks are completed, select the first task
-                    setCurrentTask(currentObjective.children[0].id);
+                if (newChildren.length === currentObjective.children.length) {
+                    currentObjective.children = newChildren;
+                    updateUpcomingTasks();
+                    updateCompletedTasksCount();
+                    saveState();
+                    updateUiTaskList();
                 }
-
-                // Save the new state
-                saveState();
             }
         }).disableSelection();
-    } else {
-        console.warn("jQuery UI sortable not available. Drag-and-drop task reordering is disabled.");
-        // Add a small notice at the top of the task list
-        if (currentObjective && currentObjective.children.length > 0) {
-            $('#objective-tasks').prepend('<div class="sortable-notice" style="font-size: 12.5px; opacity: 0.7; margin-bottom: 10px;">참고: 드래그 앤 드롭 순서 변경은 jQuery UI가 필요합니다.</div>');
-        }
     }
 }
 
 // Calculate and update the progress bar
 function updateProgressBar() {
     if (!currentObjective || currentObjective.children.length === 0) {
-        // No tasks to show progress for
         $('#objective-progress-container').hide();
         return;
     }
 
-    // Count completed tasks
     let completedCount = 0;
     let totalCount = currentObjective.children.length;
 
@@ -2326,10 +2285,8 @@ function updateProgressBar() {
 
     const progressPercent = Math.round((completedCount / totalCount) * 100);
 
-    // Create or update progress bar
     if ($('#objective-progress-container').length === 0) {
-        const anchor = $('#kobj-summary-view').length ? $('#kobj-summary-view') : $('#objective-tasks');
-        anchor.before(`
+        $('#objective-tasks').before(`
             <div id="objective-progress-container" class="flex-container flexColumn marginTop10 marginBottom10">
                 <div class="flex-container flexRow alignItemsCenter">
                     <div class="flex1 objective-progress-text">진행률: ${completedCount}/${totalCount}개 시나리오 (${progressPercent}%)</div>
@@ -2340,7 +2297,6 @@ function updateProgressBar() {
             </div>
         `);
     } else {
-        // Update existing progress bar
         $('#objective-progress-container').show();
         $('#objective-progress-container .flex1').text(`진행률: ${completedCount}/${totalCount}개 시나리오 (${progressPercent}%)`);
         $('#objective-progress-bar').css('width', `${progressPercent}%`);
@@ -2714,7 +2670,6 @@ function refreshJevUi() {
     $('#kobj-jev-strictness').val(jev.strictness);
     $('#kobj-jev-key').val(savedKey);
     $('#kobj-jev-key-status').text(savedKey ? `${JEV_PROVIDERS[providerKey].label} 키 저장됨` : '미등록');
-    $('#kobj-jev-prompt').val(jev.prompt || (JEV_STRICTNESS[jev.strictness]?.instructions || DEFAULT_JEV_PROMPT));
 
     const modelSelect = $('#kobj-jev-model');
     modelSelect.empty();
@@ -3841,10 +3796,7 @@ jQuery(async () => {
     });
     $(document).on('click', '#kobj-toggle-all-tasks', function () {
         isExpandedAllTasks = !isExpandedAllTasks;
-        renderSummaryView();
-        if (isTranslatedView) {
-            applyTranslationView();
-        }
+        updateUiTaskList();
     });
     $(document).on('change', '#kobj-jev-provider', function () {
         const jev = ensureJevSettings();
@@ -3857,22 +3809,15 @@ jQuery(async () => {
         const prevCfg = JEV_STRICTNESS[jev.strictness] || JEV_STRICTNESS.balanced;
         const nextLevel = String($(this).val() || 'balanced');
         const nextCfg = JEV_STRICTNESS[nextLevel] || JEV_STRICTNESS.balanced;
-        // 사용자가 직접 커스텀하지 않았으면 강도 변경 시 해당 강도 전용 프롬프트로 자동 교체
-        const isUsingPresetPrompt = !jev.prompt || Object.values(JEV_STRICTNESS).some(c => c.instructions === jev.prompt) || jev.prompt === prevCfg.instructions;
+        const currentPrompt = objectivePrompts?.jevCheck || jev.prompt || '';
+        const isUsingPresetPrompt = !currentPrompt || Object.values(JEV_STRICTNESS).some(c => c.instructions === currentPrompt) || currentPrompt === prevCfg.instructions;
         jev.strictness = nextLevel;
         if (isUsingPresetPrompt) {
             jev.prompt = nextCfg.instructions;
-            $('#kobj-jev-prompt').val(jev.prompt);
+            if (objectivePrompts) objectivePrompts.jevCheck = nextCfg.instructions;
+            saveState();
         }
         saveSettingsDebounced();
-    });
-    $(document).on('click', '#kobj-jev-prompt-reset', function () {
-        const jev = ensureJevSettings();
-        const cfg = JEV_STRICTNESS[jev.strictness] || JEV_STRICTNESS.balanced;
-        jev.prompt = cfg.instructions;
-        $('#kobj-jev-prompt').val(jev.prompt);
-        saveSettingsDebounced();
-        toastr.success(`"${cfg.label}" 강도 기본 Jev 프롬프트가 적용되었습니다.`);
     });
     $(document).on('click', '#kobj-jev-key-save', function () {
         const jev = ensureJevSettings();
@@ -3900,11 +3845,6 @@ jQuery(async () => {
     $(document).on('change', '#kobj-jev-model', function () {
         const jev = ensureJevSettings();
         jev.selectedModels[jev.provider] = String($(this).val() || 'jev-latest');
-        saveSettingsDebounced();
-    });
-    $(document).on('input', '#kobj-jev-prompt', function () {
-        const jev = ensureJevSettings();
-        jev.prompt = String($(this).val() || DEFAULT_JEV_PROMPT);
         saveSettingsDebounced();
     });
     $(document).on('click', '#kobj-popup-overlay', function (e) {

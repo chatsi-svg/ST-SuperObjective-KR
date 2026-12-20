@@ -643,6 +643,30 @@
     font-weight: 700;
 }
 
+/* 하위 시나리오 'ㄴ' 기호 및 하위 편집창 들여쓰기 구분 */
+.kobj-sub-prefix {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    font-size: 13px;
+    color: #3b6fd8;
+    margin-right: 2px;
+    flex-shrink: 0;
+    user-select: none;
+}
+
+#objective-tasks.is-submode .objective-task-item {
+    margin-left: 12px;
+    border-left: 3px solid #8eb1f0;
+}
+
+.kobj-section-items {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
 .objective-task-button {
     margin: 0;
     padding: 4px;
@@ -908,21 +932,48 @@
     color: #1f2328 !important;
 }
 
-/* 통계 및 보조 모달 (외곽 팝업 배경까지 화이트 · 연회색 테마 통일) */
+/* 통계 및 보조 모달 (외곽·내부·컨트롤 바까지 전부 화이트 · 연회색 테마 통일) */
+dialog.popup:has(.objective_statistics_modal),
+dialog.popup:has(.objective_prompt_modal),
+dialog.popup:has(.objective_templates_modal),
+dialog.popup:has(.objective_duration_modal),
 .popup:has(.objective_statistics_modal),
 .popup:has(.objective_prompt_modal),
 .popup:has(.objective_templates_modal),
 .popup:has(.objective_duration_modal) {
+    background: #ffffff !important;
     background-color: #ffffff !important;
     background-image: none !important;
     color: #1f2328 !important;
     border: 1px solid #d5dbe3 !important;
+    box-shadow: 0 16px 44px rgba(0, 0, 0, 0.2) !important;
 }
 
+dialog.popup:has(.objective_statistics_modal) .popup-content,
+dialog.popup:has(.objective_prompt_modal) .popup-content,
+dialog.popup:has(.objective_templates_modal) .popup-content,
+dialog.popup:has(.objective_duration_modal) .popup-content,
+dialog.popup:has(.objective_statistics_modal) .popup-body,
+dialog.popup:has(.objective_prompt_modal) .popup-body,
+dialog.popup:has(.objective_templates_modal) .popup-body,
+dialog.popup:has(.objective_duration_modal) .popup-body,
+dialog.popup:has(.objective_statistics_modal) .popup-controls,
+dialog.popup:has(.objective_prompt_modal) .popup-controls,
+dialog.popup:has(.objective_templates_modal) .popup-controls,
+dialog.popup:has(.objective_duration_modal) .popup-controls,
+.popup:has(.objective_statistics_modal) .popup-content,
+.popup:has(.objective_prompt_modal) .popup-content,
+.popup:has(.objective_templates_modal) .popup-content,
+.popup:has(.objective_duration_modal) .popup-content,
 .popup:has(.objective_statistics_modal) .popup-body,
 .popup:has(.objective_prompt_modal) .popup-body,
 .popup:has(.objective_templates_modal) .popup-body,
-.popup:has(.objective_duration_modal) .popup-body {
+.popup:has(.objective_duration_modal) .popup-body,
+.popup:has(.objective_statistics_modal) .popup-controls,
+.popup:has(.objective_prompt_modal) .popup-controls,
+.popup:has(.objective_templates_modal) .popup-controls,
+.popup:has(.objective_duration_modal) .popup-controls {
+    background: #ffffff !important;
     background-color: #ffffff !important;
     color: #1f2328 !important;
 }
@@ -931,35 +982,50 @@
 .objective_prompt_modal,
 .objective_templates_modal,
 .objective_duration_modal {
-    background-color: #ffffff;
-    color: #1f2328;
+    background-color: #ffffff !important;
+    color: #1f2328 !important;
     font-size: 14px;
     padding: 8px;
     border-radius: 10px;
 }
 
+.objective_prompt_modal label,
+.objective_templates_modal label,
+.objective_duration_modal label {
+    color: #1f2328 !important;
+    font-weight: 600;
+    font-size: 13.5px;
+}
+
+.objective_prompt_modal small,
+.objective_templates_modal small,
+.objective_duration_modal small {
+    color: #57606a !important;
+    font-size: 12.5px;
+}
+
 .objective_prompt_modal .text_pole,
 .objective_templates_modal .text_pole,
 .objective_duration_modal .text_pole {
-    background-color: #ffffff;
-    color: #1f2328;
-    border: 1px solid #cfd6de;
+    background-color: #f8fafc !important;
+    color: #1f2328 !important;
+    border: 1px solid #cfd6de !important;
 }
 
 .objective_statistics_modal .menu_button,
 .objective_prompt_modal .menu_button,
 .objective_templates_modal .menu_button,
 .objective_duration_modal .menu_button {
-    background-color: #ffffff;
-    color: #1f2328;
-    border: 1px solid #cfd6de;
+    background-color: #ffffff !important;
+    color: #1f2328 !important;
+    border: 1px solid #cfd6de !important;
 }
 
 .objective_statistics_modal .menu_button:hover,
 .objective_prompt_modal .menu_button:hover,
 .objective_templates_modal .menu_button:hover,
 .objective_duration_modal .menu_button:hover {
-    background-color: #eaeef3;
+    background-color: #eaeef3 !important;
 }
 
 .objective_statistics_modal h4 {

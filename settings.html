@@ -77,19 +77,19 @@
                     </div>
                 </div>
 
-                <!-- 시나리오 진행률 + 3단 상시 요약 + 전체 펼치기 카드 -->
+                <!-- 시나리오 진행률 + 3단 통합 목록 (상시 수정 가능 & 구조 유지 전체 펼치기) -->
                 <div class="kobj-card kobj-tasks-card">
-                    <!-- 진행률 바 (JS가 #objective-progress-container를 #kobj-summary-view 앞에 삽입) -->
+                    <!-- 진행률 바 (JS가 #objective-progress-container를 #objective-tasks 앞에 삽입) -->
 
-                    <!-- 3단 상시 요약 뷰 (지난 스토리 / 현재 진행 중 / 이후 스토리) -->
-                    <div id="kobj-summary-view" class="kobj-summary-view"></div>
+                    <!-- 3단 통합 시나리오 목록 (지난 스토리 / 현재 진행 중 / 이후 스토리) -->
+                    <div id="objective-tasks" class="kobj-tasks-list"></div>
 
-                    <!-- 현재 진행 중 시나리오 하단 판정 바 (단일 ID 유지) -->
-                    <div id="kobj-active-check-bar" class="kobj-active-check-bar">
+                    <!-- 현재 진행 중 시나리오 하단 판정 바 (JS가 안전하게 detach 후 현재 섹션 아래로 이동) -->
+                    <div id="kobj-active-check-bar" class="kobj-active-check-bar" style="display: none;">
                         <div class="kobj-counter-text">
-                            다음 AI 자동 판정까지 남은 메시지: <span id="objective-counter">0</span>
+                            다음 AI 자동 판정까지 남은 응답: <span id="objective-counter">0</span>
                         </div>
-                        <button id="kobj-manual-check-btn" class="menu_button kobj-btn kobj-btn-sm" type="button" title="남은 턴을 기다리지 않고 지금 즉시 AI에게 완료 여부를 확인시킵니다">
+                        <button id="kobj-manual-check-btn" class="menu_button kobj-btn kobj-btn-sm" type="button" title="남은 응답을 기다리지 않고 지금 즉시 AI에게 완료 여부를 확인시킵니다">
                             <i class="fa-regular fa-square-check"></i>
                             <span>지금 바로 판정</span>
                         </button>
@@ -100,9 +100,6 @@
                         <span id="kobj-toggle-all-label">전체 시나리오 펼치기</span>
                         <i id="kobj-toggle-all-icon" class="fa-solid fa-chevron-down"></i>
                     </button>
-
-                    <!-- 전체 시나리오 목록 (기본 접힘, 펼치기 시 전체 순서대로 표시) -->
-                    <div id="objective-tasks" class="kobj-tasks-list"></div>
                 </div>
             </div>
 
@@ -169,7 +166,7 @@
                             <label for="kobj-check-msg-count" class="kobj-setting-label">판정 시 읽을 최근 채팅 수</label>
                             <div class="kobj-setting-control">
                                 <input id="kobj-check-msg-count" class="text_pole kobj-num-input" type="number" min="2" max="30" value="6" />
-                                <span class="kobj-hint">별도 프로필 및 Jev 판정 시 전송할 최근 메시지 개수</span>
+                                <span class="kobj-hint">유저+AI 메시지 합산 개수 (예: 6 = 최근 3턴 분량)</span>
                             </div>
                         </div>
                     </div>
@@ -215,15 +212,7 @@
                                 </select>
                                 <button id="kobj-jev-fetch-models" class="menu_button kobj-btn kobj-btn-sm" type="button">모델 불러오기</button>
                             </div>
-                        </div>
-
-                        <div class="kobj-setting-item">
-                            <div class="kobj-btn-row" style="justify-content: space-between;">
-                                <label for="kobj-jev-prompt" class="kobj-setting-label">Jev 판정 지시문 (강도별 자동 적용 / 커스텀 가능)</label>
-                                <button id="kobj-jev-prompt-reset" class="menu_button kobj-btn kobj-btn-sm" type="button">강도 기본값 적용</button>
-                            </div>
-                            <textarea id="kobj-jev-prompt" class="text_pole kobj-textarea" rows="2"></textarea>
-                            <span class="kobj-hint">선택한 판정 강도(엄격·균형·느슨)에 맞춘 Jev 전용 noul 지시문과 기준(criteria)이 전송됩니다. ({{task}} 사용 가능)</span>
+                            <span class="kobj-hint">Jev 판정 지시문은 하단 [프롬프트 관리]에서 다른 프롬프트들과 함께 수정·저장할 수 있습니다.</span>
                         </div>
                     </div>
                 </div>
@@ -242,10 +231,10 @@
                         </div>
 
                         <div class="kobj-setting-item">
-                            <label for="objective-check-frequency" class="kobj-setting-label">완료 체크 빈도 (메시지 수)</label>
+                            <label for="objective-check-frequency" class="kobj-setting-label">완료 체크 빈도 (AI 응답 횟수)</label>
                             <div class="kobj-setting-control">
                                 <input id="objective-check-frequency" class="text_pole kobj-num-input" type="number" min="0" max="99" />
-                                <span class="kobj-hint">0 = 주기적 자동 체크 비활성화 (Jev도 이 빈도에 따라 동작)</span>
+                                <span class="kobj-hint">0 = 자동 체크 끔, 예: 3 = AI가 3번 답할 때마다(3턴마다) 체크</span>
                             </div>
                         </div>
 
