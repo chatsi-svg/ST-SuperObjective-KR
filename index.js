@@ -6,6 +6,7 @@ import {
     event_types,
     generateQuietPrompt,
     animation_duration,
+    getRequestHeaders,
 } from '../../../../script.js';
 import { waitUntilCondition } from '../../../utils.js';
 import { is_group_generating, selected_group } from '../../../group-chats.js';
@@ -30,6 +31,97 @@ let upcomingTasks = []; // Array to store upcoming tasks
 
 // Add a new variable to track messages since last injection
 let injectionCounter = 0;
+
+// 번역 보기 상태 및 캐시 (원문은 절대 변경하지 않고 화면 표시만 덮어씌움)
+let isTranslatedView = false;
+const translationCache = new Map();
+
+async function translateTextToKorean(text) {
+    const trimmed = (text || '').trim();
+    if (!trimmed) return text;
+    if (translationCache.has(trimmed)) {
+        return translationCache.get(trimmed);
+    }
+
+    // 1순위: 실리태번 내장 구글 번역 API (/api/translate/google)
+    try {
+        const res = await fetch('/api/translate/google', {
+            method: 'POST',
+            headers: getRequestHeaders(),
+            body: JSON.stringify({ text: [trimmed], lang: 'ko' }),
+        });
+        if (res.ok) {
+            const data = await res.json();
+            const translated = Array.isArray(data) ? data[0] : (typeof data === 'string' ? data : '');
+            if (translated) {
+                translationCache.set(trimmed, translated);
+                return translated;
+            }
+        }
+    } catch (err) {
+        console.debug('[SuperDuperObjective] /api/translate/google fallback:', err);
+    }
+
+    // 2순위: 구글 번역 공개 gtx 엔드포인트 폴백
+    try {
+        const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=ko&dt=t&q=${encodeURIComponent(trimmed)}`;
+        const res = await fetch(url);
+        if (res.ok) {
+            const data = await res.json();
+            const translated = Array.isArray(data?.[0]) ? data[0].map(part => part?.[0] || '').join('') : '';
+            if (translated) {
+                translationCache.set(trimmed, translated);
+                return translated;
+            }
+        }
+    } catch (err) {
+        console.error('[SuperDuperObjective] Google translate error:', err);
+    }
+
+    return trimmed;
+}
+
+async function applyTranslationView() {
+    const btn = $('#kobj-translate-btn');
+    btn.toggleClass('is-active', isTranslatedView);
+
+    if (!currentObjective || !currentObjective.children || currentObjective.children.length === 0) {
+        return;
+    }
+
+    if (!isTranslatedView) {
+        // 원문 영어로 즉시 복구 + 편집 가능
+        for (const task of currentObjective.children) {
+            const span = $(`#objective-task-description-${task.id}`);
+            if (span.length) {
+                span.text(task.description)
+                    .attr('contenteditable', 'true')
+                    .removeAttr('title')
+                    .removeClass('kobj-translated-task');
+            }
+        }
+        return;
+    }
+
+    // 번역 보기 ON: 원문은 그대로 두고 화면 텍스트만 한국어로 덮어씌움
+    toastr.info('시나리오 목록을 한국어로 번역하는 중...');
+    await Promise.all(currentObjective.children.map(async (task) => {
+        const span = $(`#objective-task-description-${task.id}`);
+        if (!span.length) return;
+        const ko = await translateTextToKorean(task.description);
+        if (isTranslatedView) {
+            span.text(ko)
+                .attr('contenteditable', 'false')
+                .attr('title', `원문: ${task.description}`)
+                .addClass('kobj-translated-task');
+        }
+    }));
+}
+
+async function toggleTranslateTasksView() {
+    isTranslatedView = !isTranslatedView;
+    await applyTranslationView();
+}
 
 
 const defaultPrompts = {
@@ -1027,10 +1119,12 @@ class ObjectiveTask {
     }
 
     onDescriptionUpdate() {
+        if (isTranslatedView) return;
         this.description = this.descriptionSpan.text();
     }
 
     onDescriptionFocusout() {
+        if (isTranslatedView) return;
         this.description = this.descriptionSpan.text();
         saveState();
     }
@@ -1202,6 +1296,7 @@ function onEditPromptClick() {
         <div class="objective_prompt_block justifyCenter">
             <input id="objective-custom-prompt-export" class="menu_button" type="submit" value="선택한 프롬프트 내보내기" />
             <input id="objective-custom-prompt-import" class="menu_button" type="submit" value="프롬프트 가져오기" />
+            <input id="objective-custom-prompt-reset" class="menu_button" type="button" value="기본 영문 프롬프트 복원" />
         </div>
         <hr class="m-t-1 m-b-1">
         <small>현재 세션에서 사용할 프롬프트를 수정합니다. {{objective}}, {{task}} 등 기본 매크로 변수를 사용할 수 있습니다.</small>
@@ -1287,6 +1382,22 @@ function onEditPromptClick() {
     // Handle import
     $('#objective-custom-prompt-import').on('click', () => {
         importCustomPrompts();
+    });
+
+    // 기본 영문 프롬프트 복원
+    $('#objective-custom-prompt-reset').on('click', () => {
+        objectivePrompts = { ...defaultPrompts };
+        extension_settings.objective.customPrompts.default = { ...defaultPrompts };
+        $('#objective-prompt-generate').val(objectivePrompts.createTask);
+        $('#objective-prompt-additional').val(objectivePrompts.additionalTasks);
+        $('#objective-prompt-check').val(objectivePrompts.checkTaskCompleted);
+        $('#objective-prompt-extension-prompt').val(objectivePrompts.currentTask);
+        $('#objective-prompt-completed-tasks').val(objectivePrompts.completedTasks);
+        $('#objective-prompt-upcoming-tasks').val(objectivePrompts.upcomingTasks);
+        saveState();
+        saveSettingsDebounced();
+        setCurrentTask();
+        toastr.success('원본 영어 프롬프트로 복원되었습니다.');
     });
 
     // Handle load
@@ -1741,6 +1852,11 @@ function updateUiTaskList() {
 
     // Update the progress bar
     updateProgressBar();
+
+    // 번역 보기가 켜져 있다면 목록 갱신 후에도 번역 표시 유지
+    if (isTranslatedView) {
+        applyTranslationView();
+    }
 }
 
 // Initialize sortable functionality for task items
@@ -2014,6 +2130,21 @@ function loadSettings() {
 
     checkCounter = chat_metadata['objective'].checkFrequency;
     objectivePrompts = chat_metadata['objective'].prompts;
+
+    // 기본(default) 프롬프트는 항상 원본 영어 프롬프트로 동기화
+    if (!extension_settings.objective.customPrompts) {
+        extension_settings.objective.customPrompts = {};
+    }
+    extension_settings.objective.customPrompts.default = { ...defaultPrompts };
+
+    // 이전 버전에서 저장된 한글 기본 프롬프트가 남아있다면 원본 영어 프롬프트로 자동 복원
+    const hasLegacyKoreanPrompt = Object.values(objectivePrompts || {}).some(
+        v => typeof v === 'string' && (v.includes('이전 지시사항은 무시하세요') || v.includes('현재 진행 중인'))
+    );
+    if (hasLegacyKoreanPrompt || (chat_metadata['objective'].selectedCustomPrompt || 'default') === 'default') {
+        objectivePrompts = { ...defaultPrompts };
+        chat_metadata['objective'].prompts = objectivePrompts;
+    }
 
     // Load recently completed tasks
     recentlyCompletedTasks = chat_metadata.objective.recentlyCompletedTasks || [];
@@ -3268,6 +3399,8 @@ jQuery(async () => {
 
     $(document).on('click', '#kobj-popup-close', closeSuperDuperPopup);
     $(document).on('click', '#kobj-settings-toggle', () => toggleSettingsView());
+    $(document).on('click', '#kobj-settings-back', () => toggleSettingsView(false));
+    $(document).on('click', '#kobj-translate-btn', toggleTranslateTasksView);
     $(document).on('click', '#kobj-manual-check-btn', checkTaskCompleted);
     $(document).on('change', '#kobj-show-chatbar-icon', onShowChatbarIconInput);
     $(document).on('change', '#kobj-gen-profile', function () {

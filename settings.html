@@ -23,6 +23,9 @@
                 <span id="kobj-view-badge" class="kobj-view-badge" style="display: none;">설정</span>
             </div>
             <div class="kobj-header-actions">
+                <button id="kobj-translate-btn" class="kobj-icon-btn" type="button" title="시나리오 목록 한국어 번역 보기 / 원문 보기">
+                    <i class="fa-solid fa-language"></i>
+                </button>
                 <button id="kobj-settings-toggle" class="kobj-icon-btn" type="button" title="설정 열기 / 돌아가기">
                     <i class="fa-solid fa-gear"></i>
                 </button>
@@ -76,6 +79,14 @@
 
             <!-- 2. 설정 뷰 (상단 톱니바퀴 클릭 시 전환) -->
             <div id="kobj-settings-view" class="kobj-view" style="display: none;">
+                <div class="kobj-settings-topbar">
+                    <button id="kobj-settings-back" class="menu_button kobj-btn kobj-btn-sm" type="button">
+                        <i class="fa-solid fa-arrow-left"></i>
+                        <span>돌아가기</span>
+                    </button>
+                    <span class="kobj-hint">설정은 변경 즉시 자동 저장됩니다</span>
+                </div>
+
                 <div class="kobj-card">
                     <div class="kobj-section-title">연결 모델 설정</div>
 
