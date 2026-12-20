@@ -96,6 +96,7 @@
 
 /* 채팅 입력창 도트 아이콘 버튼 */
 .kobj-chatbar-btn {
+    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -104,7 +105,7 @@
     border-radius: 6px;
     cursor: pointer;
     color: var(--SmartThemeBodyColor, currentColor);
-    opacity: 0.78;
+    opacity: 0.85;
     transition: opacity 0.15s ease, background-color 0.15s ease;
     flex-shrink: 0;
 }
@@ -112,6 +113,96 @@
 .kobj-chatbar-btn:hover {
     opacity: 1;
     background: var(--black30a, rgba(0, 0, 0, 0.2));
+}
+
+/* 아이콘 위 겹치는 진행도 배지 (0/N) */
+.kobj-chatbar-badge {
+    position: absolute;
+    top: -3px;
+    right: -5px;
+    min-width: 22px;
+    padding: 2px 5px;
+    border-radius: 999px;
+    background: #3b6fd8;
+    color: #ffffff;
+    border: 1.5px solid #ffffff;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1.1;
+    text-align: center;
+    letter-spacing: -0.2px;
+    white-space: nowrap;
+    pointer-events: none;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.28);
+}
+
+/* 아이콘 클릭 시 뜨는 미니 퀵 팝오버 */
+.kobj-quick-popover {
+    position: fixed;
+    z-index: 9998;
+    min-width: 224px;
+    padding: 8px;
+    background: #ffffff;
+    color: #1f2328;
+    border: 1px solid #d5dbe3;
+    border-radius: 10px;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.2);
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    font-size: 13px;
+}
+
+.kobj-quick-open-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+    padding: 7px 10px;
+    border-radius: 7px;
+    border: 1px solid #bfd3f7;
+    background: #eef4ff;
+    color: #1d4ed8;
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.14s ease;
+}
+
+.kobj-quick-open-btn:hover {
+    background: #dfeafe;
+}
+
+.kobj-quick-actions {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.kobj-quick-action-btn {
+    flex: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 6px 8px;
+    border-radius: 7px;
+    border: 1px solid #d5dbe3;
+    background: #f6f8fa;
+    color: #1f2328;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    word-break: keep-all;
+    transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.kobj-quick-action-btn:hover {
+    background: #eaeef3;
+    border-color: #b8c2ce;
 }
 
 .kobj-title {

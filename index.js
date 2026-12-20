@@ -2374,6 +2374,9 @@ function updateUiTaskList() {
     // Update the progress bar
     updateProgressBar();
 
+    // 채팅 입력창 아이콘 0/N 배지 동기화
+    updateChatbarBadge();
+
     // 번역 보기가 켜져 있다면 목록 갱신 후에도 번역 표시 유지
     if (isTranslatedView) {
         applyTranslationView();
@@ -2781,17 +2784,135 @@ function addManualTaskCheckUi() {
     $('#objective-task-complete-current-menu-item').attr('title', '현재 진행 중인 시나리오를 즉시 완료 처리합니다.').on('click', markTaskCompleted);
 }
 
+function updateChatbarBadge() {
+    const badge = $('#kobj-chatbar-badge');
+    const btn = $('#kobj-chatbar-btn');
+    if (badge.length === 0) return;
+
+    const rootTasks = taskTree?.children || [];
+    const total = rootTasks.length;
+    if (total === 0) {
+        badge.hide().text('');
+        btn.attr('title', '시나리오달성기');
+        return;
+    }
+
+    const completed = rootTasks.filter(t => t.completed).length;
+    badge.text(`${completed}/${total}`).show();
+    btn.attr('title', `시나리오달성기 (${completed}/${total} 완료)`);
+}
+
+function goToPreviousTask() {
+    const children = currentObjective?.children || [];
+    if (children.length === 0) {
+        toastr.warning('돌아갈 시나리오가 없습니다.');
+        return;
+    }
+
+    let activeIdx = children.findIndex(t => currentTask && t.id === currentTask.id);
+    if (activeIdx === -1) {
+        activeIdx = children.findIndex(t => !t.completed);
+    }
+    if (activeIdx === -1) {
+        activeIdx = children.length;
+    }
+
+    let prevTask = null;
+    for (let i = activeIdx - 1; i >= 0; i--) {
+        if (children[i].completed) {
+            prevTask = children[i];
+            break;
+        }
+    }
+
+    if (!prevTask) {
+        toastr.info('돌아갈 이전 완료 시나리오가 없습니다.');
+        return;
+    }
+
+    prevTask.complete(false);
+    recentlyCompletedTasks = recentlyCompletedTasks.filter(t => t.id !== prevTask.id);
+    updateCompletedTasksCount();
+    setCurrentTask(prevTask.id);
+    updateUiTaskList();
+    saveState();
+    toastr.info(`이전 시나리오로 돌아갔습니다 → "${prevTask.description}"`, '이전 시나리오');
+}
+
+function closeQuickPopover() {
+    $('#kobj-quick-popover').hide();
+}
+
+function toggleQuickPopover(e) {
+    if (e) e.stopPropagation();
+    let pop = $('#kobj-quick-popover');
+    if (pop.length === 0) {
+        pop = $(`
+            <div id="kobj-quick-popover" class="kobj-quick-popover" style="display: none;">
+                <button id="kobj-quick-open" class="kobj-quick-open-btn" type="button">
+                    <i class="fa-solid fa-up-right-from-square"></i>
+                    <span>시나리오 창 열기</span>
+                </button>
+                <hr class="kobj-soft-divider" style="margin: 0;">
+                <div class="kobj-quick-actions">
+                    <button id="kobj-quick-prev" class="kobj-quick-action-btn" type="button" title="직전 완료된 시나리오로 다시 돌아갑니다">◀ 이전</button>
+                    <button id="kobj-quick-check" class="kobj-quick-action-btn" type="button" title="지금 바로 AI/Jev 완료 판정을 실행합니다">✓ 판정</button>
+                    <button id="kobj-quick-next" class="kobj-quick-action-btn" type="button" title="현재 시나리오를 완료하고 다음 시나리오로 넘어갑니다">다음 ▶</button>
+                </div>
+            </div>
+        `);
+        $('body').append(pop);
+
+        $('#kobj-quick-open').on('click', () => {
+            closeQuickPopover();
+            openSuperDuperPopup();
+        });
+        $('#kobj-quick-prev').on('click', () => {
+            closeQuickPopover();
+            goToPreviousTask();
+        });
+        $('#kobj-quick-check').on('click', () => {
+            closeQuickPopover();
+            checkTaskCompleted();
+        });
+        $('#kobj-quick-next').on('click', () => {
+            closeQuickPopover();
+            markTaskCompleted();
+        });
+    }
+
+    if (pop.is(':visible')) {
+        closeQuickPopover();
+        return;
+    }
+
+    const btnEl = document.getElementById('kobj-chatbar-btn');
+    if (btnEl) {
+        const rect = btnEl.getBoundingClientRect();
+        pop.css({ visibility: 'hidden', display: 'flex' });
+        const popW = pop.outerWidth();
+        const popH = pop.outerHeight();
+        const left = Math.max(8, Math.min(window.innerWidth - popW - 8, rect.right - popW));
+        const top = Math.max(8, rect.top - popH - 8);
+        pop.css({ left: `${left}px`, top: `${top}px`, visibility: 'visible' });
+    } else {
+        pop.show();
+    }
+}
+
 function addChatbarIconUi() {
     if ($('#kobj-chatbar-btn').length > 0) return;
     const rightSendForm = $('#rightSendForm');
     if (rightSendForm.length === 0) return;
     rightSendForm.prepend(`
-        <div id="kobj-chatbar-btn" class="interactable kobj-chatbar-btn" title="시나리오달성기 열기">
+        <div id="kobj-chatbar-btn" class="interactable kobj-chatbar-btn" title="시나리오달성기">
             ${KOBJ_PIXEL_ICON}
+            <span id="kobj-chatbar-badge" class="kobj-chatbar-badge" style="display: none;"></span>
         </div>
     `);
-    $('#kobj-chatbar-btn').on('click', () => doPopout());
+    $('#kobj-chatbar-btn').on('click', (e) => toggleQuickPopover(e));
     updateChatbarIconVisibility();
+    updateChatbarBadge();
 }
 
 function updateChatbarIconVisibility() {
@@ -4024,9 +4145,20 @@ jQuery(async () => {
             closeSuperDuperPopup();
         }
     });
+    $(document).on('click', function (e) {
+        if ($('#kobj-quick-popover').is(':visible') &&
+            !$(e.target).closest('#kobj-quick-popover, #kobj-chatbar-btn').length) {
+            closeQuickPopover();
+        }
+    });
     $(document).on('keydown', function (e) {
-        if (e.key === 'Escape' && $('#kobj-popup-overlay').is(':visible')) {
-            closeSuperDuperPopup();
+        if (e.key === 'Escape') {
+            if ($('#kobj-quick-popover').is(':visible')) {
+                closeQuickPopover();
+            }
+            if ($('#kobj-popup-overlay').is(':visible')) {
+                closeSuperDuperPopup();
+            }
         }
     });
 
