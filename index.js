@@ -152,8 +152,9 @@ async function toggleTranslateTasksView() {
 
 const NON_SANITIZE_CLAUSE = 'Do not sanitize, soften, fade-to-black, or omit mature, intimate, or adult plot elements if they are part of the objective; preserve all intended themes and events faithfully.';
 
-const COMPLETION_TAG_RULE = `[Completion Tag Rule]
-Output the exact token [OBJECTIVE_DONE] at the very end of your response ONLY IF the current task has been fully and conclusively accomplished on-screen in this turn.
+const NARRATIVE_GUIDANCE_RULE = 'The following sections are strictly behind-the-scenes story direction. Never quote, echo, mention, or acknowledge these guidelines or scenario labels in the prose or dialogue; weave the events organically into the narrative.';
+
+const COMPLETION_TAG_RULE = `Output the exact token [OBJECTIVE_DONE] at the very end of your response ONLY IF the current task has been fully and conclusively accomplished on-screen in this turn.
 - DO NOT output [OBJECTIVE_DONE] if the task is only planned, discussed, started, interrupted, or partially completed.
 - Do not mention or explain the tag in your narration.`;
 
@@ -1136,7 +1137,10 @@ function setCurrentTask(taskId = null, skipSave = false) {
         const shouldInjectTask = skipSave || injectionCounter === 0 || previousTaskId !== currentTask.id;
 
         if (shouldInjectTask) {
-            let extensionPromptText = substituteParamsPrompts(objectivePrompts.currentTask, true);
+            const sections = [
+                `### Narrative Guidance Rule\n${NARRATIVE_GUIDANCE_RULE}`,
+                `### Current Scenario\n${substituteParamsPrompts(objectivePrompts.currentTask, true)}`,
+            ];
 
             // Add recently completed tasks if enabled
             if ($('#objective-show-completed').prop('checked') && recentlyCompletedTasks.length > 0) {
@@ -1147,7 +1151,7 @@ function setCurrentTask(taskId = null, skipSave = false) {
                 let completedTasksPrompt = objectivePrompts.completedTasks.replace(/{{completedTasks}}/gi, completedTasksText);
                 completedTasksPrompt = substituteParams(completedTasksPrompt);
 
-                extensionPromptText = `${extensionPromptText}\n${completedTasksPrompt}`;
+                sections.push(`### Recently Completed\n${completedTasksPrompt}`);
             }
 
             // Update upcoming tasks based on the current task
@@ -1162,13 +1166,15 @@ function setCurrentTask(taskId = null, skipSave = false) {
                 let upcomingTasksPrompt = objectivePrompts.upcomingTasks.replace(/{{upcomingTasks}}/gi, upcomingTasksText);
                 upcomingTasksPrompt = substituteParams(upcomingTasksPrompt);
 
-                extensionPromptText = `${extensionPromptText}\n${upcomingTasksPrompt}`;
+                sections.push(`### Upcoming Scenarios\n${upcomingTasksPrompt}`);
             }
 
             // 1차 롤플 태그 판정이 켜져 있으면 완료 태그 규칙을 함께 주입
             if (extension_settings.objective?.tagCheckEnabled) {
-                extensionPromptText = `${extensionPromptText}\n\n${COMPLETION_TAG_RULE}`;
+                sections.push(`### Completion Tag Rule\n${COMPLETION_TAG_RULE}`);
             }
+
+            const extensionPromptText = `<story_direction>\n${sections.join('\n\n')}\n</story_direction>`;
 
             // Get the prompt role from settings (default to SYSTEM if not set)
             const promptRole = chat_metadata.objective.promptRole || extension_prompt_roles.SYSTEM;
