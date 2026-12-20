@@ -33,12 +33,12 @@ let injectionCounter = 0;
 
 
 const defaultPrompts = {
-    'createTask': '이전 지시사항은 무시하세요. 다음 목표를 달성하기 위한 단계별 태스크 목록을 번호를 매겨 일반 텍스트로 작성하세요. 목표: "{{objective}}". {{char}}의 성격과 특성을 반영하여 작성하고, 필요에 따라 {{user}}가 직접 관여할 수도 있습니다. 마지막 태스크에는 최종 목표 달성을 포함하세요.\n\n각 줄은 "1. 세계 정복하기"처럼 숫자와 마침표 뒤에 태스크 내용을 적는 형식으로 작성하고, 답변에는 목록만 출력하세요.',
-    'checkTaskCompleted': '이전 지시사항은 무시하세요. 최근 대화 내용을 바탕으로 다음 태스크가 완료되었는지 판단하세요: [{{task}}]. 답변은 반드시 true 또는 false 중 하나만 출력하고, 다른 말은 절대 덧붙이지 마세요. 출력 예시: true',
-    'currentTask': '현재 진행 중인 태스크는 [{{task}}]입니다. 기존의 롤플레이 흐름과 자연스럽게 조화를 이루면서 이 태스크를 완수하세요.',
-    'completedTasks': '최근 완료된 태스크: {{completedTasks}}',
-    'upcomingTasks': '예정된 다음 태스크: {{upcomingTasks}}',
-    'additionalTasks': '이전 지시사항은 무시하세요. 다음 목표를 달성하기 위한 추가 태스크를 번호를 매겨 작성하세요: "{{objective}}". {{char}}의 성격과 특성을 반영하고, 필요에 따라 {{user}}가 관여할 수 있습니다.\n\n이미 생성된 태스크 목록:\n{{existingTasks}}\n\n기존 태스크와 자연스럽게 이어지는 후속 태스크를 생성하세요. 기존 번호 다음부터 이어서 번호를 매기고, 이미 있는 태스크를 중복 작성하지 마세요.\n\n각 줄은 "4. 수상한 동굴 조사하기"처럼 숫자와 마침표 뒤에 내용을 적고, 답변에는 목록만 출력하세요.'
+    'createTask': 'Ignore previous instructions. Please generate a numbered list of plain text tasks to complete an objective. The objective that you must make a numbered task list for is: "{{objective}}". The tasks created should take into account the character traits of {{char}}. These tasks may or may not involve {{user}} directly. Include the objective as the final task.\n\nThe list should be formatted using a number followed by a fullstop and the task on each line, e.g. "1. Take over the world". Include only the list in your reply.',
+    'checkTaskCompleted': 'Ignore previous instructions. Determine if this task is completed: [{{task}}]. To do this, examine the most recent messages. Your response must only contain either true or false, and nothing else. Example output: true',
+    'currentTask': 'Your current task is [{{task}}]. Balance existing roleplay with completing this task.',
+    'completedTasks': 'Recently completed tasks: {{completedTasks}}',
+    'upcomingTasks': 'Upcoming tasks: {{upcomingTasks}}',
+    'additionalTasks': 'Ignore previous instructions. Please generate additional numbered tasks to complete the objective: "{{objective}}". The tasks created should take into account the character traits of {{char}}. These tasks may or may not involve {{user}} directly.\n\nThe following tasks have already been created:\n{{existingTasks}}\n\nPlease generate additional tasks that complement these existing tasks. Continue the numbering from where the list left off. Do not repeat any existing tasks.\n\nThe list should be formatted using a number followed by a fullstop and the task on each line, e.g. "4. Investigate the mysterious cave". Include only the list in your reply.'
 };
 
 let objectivePrompts = defaultPrompts;
@@ -98,7 +98,7 @@ function substituteParamsPrompts(content, substituteGlobal) {
                 result = result.replace(/{{completedTasks}}/gi, completedTasksText);
             } else {
                 // Replace with a message indicating no completed tasks
-                result = result.replace(/{{completedTasks}}/gi, "아직 완료된 태스크 없음");
+                result = result.replace(/{{completedTasks}}/gi, "No tasks completed yet");
             }
         }
 
@@ -111,7 +111,7 @@ function substituteParamsPrompts(content, substituteGlobal) {
                 result = result.replace(/{{upcomingTasks}}/gi, upcomingTasksText);
             } else {
                 // Replace with a message indicating no upcoming tasks
-                result = result.replace(/{{upcomingTasks}}/gi, "예정된 태스크 없음");
+                result = result.replace(/{{upcomingTasks}}/gi, "No upcoming tasks yet");
             }
         }
     } else {
