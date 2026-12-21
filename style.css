@@ -141,7 +141,7 @@
 .kobj-quick-popover {
     position: fixed;
     z-index: 9998;
-    min-width: 224px;
+    width: min(280px, 86vw);
     padding: 8px;
     background: #ffffff;
     color: #1f2328;
@@ -152,6 +152,32 @@
     flex-direction: column;
     gap: 7px;
     font-size: 13px;
+}
+
+.kobj-quick-current {
+    padding: 7px 9px;
+    border-radius: 7px;
+    background: #f6f8fa;
+    border: 1px solid #e1e5ea;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.kobj-quick-current-label {
+    font-size: 11px;
+    font-weight: 700;
+    color: #2563eb;
+}
+
+.kobj-quick-current-text {
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.4;
+    color: #1f2328;
+    word-break: break-word;
+    max-height: 70px;
+    overflow-y: auto;
 }
 
 .kobj-quick-open-btn {

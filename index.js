@@ -143,55 +143,36 @@ async function applyTranslationView() {
         return;
     }
 
-    // 번역 보기 ON: 원문은 그대로 두고 화면 텍스트만 한국어로 덮어씌움 (인라인 하위 포함)
-    const loadingToast = toastr.info('시나리오 목록을 한국어로 번역하는 중...');
-    let successCount = 0;
-    let totalCount = 0;
-    try {
-        const work = [];
-        for (const task of currentObjective.children) {
-            work.push((async () => {
-                const span = $(`#objective-task-description-${task.id}`);
-                if (span.length && task.description) {
-                    totalCount++;
-                    const result = await translateTextToKorean(task.description);
-                    if (result.ok) successCount++;
-                    if (isTranslatedView) {
-                        span.text(result.text)
-                            .attr('contenteditable', 'false')
-                            .attr('title', `원문: ${task.description}`)
-                            .addClass('kobj-translated-task');
-                    }
-                }
-            })());
-            if (task.children && task.children.length > 0) {
-                for (const child of task.children) {
-                    work.push((async () => {
-                        const subSpan = $(`#objective-task-sublist-${task.id} [data-subtask-id="${child.id}"]`);
-                        if (subSpan.length && child.description) {
-                            totalCount++;
-                            const result = await translateTextToKorean(child.description);
-                            if (result.ok) successCount++;
-                            if (isTranslatedView) {
-                                subSpan.text(result.text).attr('title', `원문: ${child.description}`);
-                            }
-                        }
-                    })());
+    // 번역 보기 ON: 원문은 그대로 두고 화면 텍스트만 한국어로 덮어씌움 (토스트 없이 조용히 적용)
+    const work = [];
+    for (const task of currentObjective.children) {
+        work.push((async () => {
+            const span = $(`#objective-task-description-${task.id}`);
+            if (span.length && task.description) {
+                const result = await translateTextToKorean(task.description);
+                if (isTranslatedView) {
+                    span.text(result.text)
+                        .attr('contenteditable', 'false')
+                        .attr('title', `원문: ${task.description}`)
+                        .addClass('kobj-translated-task');
                 }
             }
+        })());
+        if (task.children && task.children.length > 0) {
+            for (const child of task.children) {
+                work.push((async () => {
+                    const subSpan = $(`#objective-task-sublist-${task.id} [data-subtask-id="${child.id}"]`);
+                    if (subSpan.length && child.description) {
+                        const result = await translateTextToKorean(child.description);
+                        if (isTranslatedView) {
+                            subSpan.text(result.text).attr('title', `원문: ${child.description}`);
+                        }
+                    }
+                })());
+            }
         }
-        await Promise.all(work);
-    } finally {
-        toastr.clear(loadingToast);
     }
-
-    if (isTranslatedView && totalCount > 0) {
-        if (successCount === 0) {
-            toastr.warning('번역 요청에 실패했습니다. 네트워크 또는 실리태번 번역 API 상태를 확인해 주세요.');
-        } else {
-            toastr.success('한국어 번역 보기가 적용되었습니다.');
-        }
-    }
+    await Promise.all(work);
 }
 
 async function toggleTranslateTasksView() {
@@ -244,7 +225,7 @@ const KOBJ_LENGTH_PROMPTS = {
 const defaultPrompts = {
     'createTask': `Ignore previous instructions. Please generate a numbered list of plain text tasks to complete an objective. The objective that you must make a numbered task list for is: "{{objective}}". The tasks created should take into account the character traits of {{char}}. These tasks may or may not involve {{user}} directly. Include the objective as the final task. ${NON_SANITIZE_CLAUSE}\n\nThe list should be formatted using a number followed by a fullstop and the task on each line, e.g. "1. Take over the world". Include only the list in your reply.`,
     'createSubTask': `Ignore previous instructions. This is a SUB-SCENARIO breakdown for a single beat: "{{objective}}". Generate 1 to 3 concise, concrete scene-level sub-steps tailored to this beat's complexity to accomplish it—do not pad or expand it into a full story arc. Take into account the character traits of {{char}} and involve {{user}} as appropriate. ${NON_SANITIZE_CLAUSE}\n\nFormat each line using a number followed by a fullstop and the sub-step, e.g. "1. Distract the guard". Include only the list in your reply.`,
-    'checkTaskCompleted': 'Ignore previous instructions. Determine if this task is completed: [{{task}}]. To do this, examine the most recent messages. Your response must only contain either true or false, and nothing else. Example output: true',
+    'checkTaskCompleted': 'Ignore previous instructions. Based on the recent messages, determine if the core event or goal of this task has occurred or been satisfied in the story: [{{task}}]. It does not need to match word-for-word; answer true if the main beat has happened. Reply with only true or false. Example output: true',
     'currentTask': `Your current task is [{{task}}]. Balance existing roleplay with completing this task. ${NON_SANITIZE_CLAUSE}`,
     'completedTasks': 'Recently completed tasks: {{completedTasks}}',
     'upcomingTasks': 'Upcoming tasks: {{upcomingTasks}}',
@@ -363,33 +344,35 @@ const JEV_PROVIDERS = {
     },
 };
 
+let lastCheckFailReason = '';
+
 const JEV_STRICTNESS = {
     strict: {
         label: '엄격',
-        threshold: 0.80,
-        instructions: 'Strictly audit whether the narrative objective "[{{task}}]" has been 100% concluded with explicit on-screen action and clear resolution. Distinguish actual completed actions/events from mere plans, promises, or intentions.',
+        threshold: 0.75,
+        instructions: 'Has the objective "[{{task}}]" clearly been fulfilled in the recent roleplay conversation?',
         criteria: {
-            true: 'The objective has been completely and explicitly finished on-screen with unambiguous narrative closure.',
-            false: 'The objective is still in progress, only partially done, merely discussed/planned, interrupted, or lacks full resolution.',
+            true: 'The key action or outcome of the objective has actually occurred in the scene.',
+            false: 'The key action or outcome has not occurred yet.',
         },
     },
     balanced: {
         label: '균형',
-        threshold: 0.65,
-        soloThreshold: 0.85,
-        instructions: 'Evaluate whether the core milestone of "[{{task}}]" has been meaningfully accomplished in the recent roleplay so the story can naturally advance. Distinguish actual completed actions/events from mere plans or intentions.',
+        threshold: 0.50,
+        soloThreshold: 0.70,
+        instructions: 'Has the main event or goal of "[{{task}}]" happened or been resolved in the recent roleplay?',
         criteria: {
-            true: 'The core goal of the objective has been achieved in the conversation and the scene is ready to move forward.',
-            false: 'The core goal has not been achieved yet or is still actively unfolding in the scene.',
+            true: 'The main event or goal has taken place or been resolved in the conversation.',
+            false: 'The main event or goal has not happened yet.',
         },
     },
     lenient: {
         label: '느슨',
-        threshold: 0.50,
-        instructions: 'Check whether the story has sufficiently addressed, satisfied, or organically moved past the beat "[{{task}}]" without needing to linger on it further.',
+        threshold: 0.35,
+        instructions: 'Has the story covered or moved past "[{{task}}]" in the recent conversation?',
         criteria: {
-            true: 'The objective has been substantially addressed, resolved, or naturally transitioned past in the conversation.',
-            false: 'The objective has not been addressed or accomplished yet.',
+            true: 'The story has addressed, covered, or moved past this beat.',
+            false: 'The beat has not been touched on yet.',
         },
     },
 };
@@ -799,15 +782,19 @@ async function callModelWithProfileOrDefault(prompt, mode = 'gen') {
 
     // 0. 완료 체크에서 "제브로만 판정 (Jev 단독)" 선택 시: 메인/기본 LLM 호출 없이 Jev만 즉시 판정!
     if (mode === 'check' && checkMode === 'jev_only') {
+        lastCheckFailReason = '';
         const jevRes = await evaluateWithJev();
         if (!jevRes.ok) {
-            toastr.warning(`Jev 단독 판정 실패(${jevRes.error}) — 기본 판정으로 대체합니다.`);
+            toastr.warning(`Jev 판정 실패(${jevRes.error}) — 기본 판정으로 대체합니다.`);
         } else {
             const pct = Math.round(jevRes.score * 100);
+            const reqPct = Math.round((JEV_STRICTNESS[jevRes.strictness] || JEV_STRICTNESS.balanced).threshold * 100);
             const strictCfg = JEV_STRICTNESS[jevRes.strictness] || JEV_STRICTNESS.balanced;
             const finalComplete = jevRes.score >= strictCfg.threshold;
             console.info(`[SuperDuperObjective] Jev 단독 판정 (${strictCfg.label}) | Jev: ${pct}% -> 최종: ${finalComplete}`);
-            toastr.info(`Jev 단독 판정: ${pct}% (${strictCfg.label})`, '완료 판정 결과');
+            if (!finalComplete) {
+                lastCheckFailReason = `Jev ${pct}% (${strictCfg.label} 기준 ${reqPct}% 미만)`;
+            }
             return finalComplete ? 'true' : 'false';
         }
     }
@@ -850,10 +837,12 @@ async function callModelWithProfileOrDefault(prompt, mode = 'gen') {
 
     // 2. 완료 체크 모드이고 "제브 이중 판정 (기본+Jev)"이면 기본 판정 + Jev 합산 판정
     if (mode === 'check' && checkMode === 'jev_dual') {
+        lastCheckFailReason = '';
         const baseIsTrue = baseText.toLowerCase().includes('true');
         const jevRes = await evaluateWithJev();
         if (!jevRes.ok) {
             toastr.warning(`Jev 보조 판정 실패(${jevRes.error}) — 기본 판정 결과만 사용합니다.`);
+            if (!baseIsTrue) lastCheckFailReason = '기본 판정 미충족';
             return baseText;
         }
         const pct = Math.round(jevRes.score * 100);
@@ -869,10 +858,15 @@ async function callModelWithProfileOrDefault(prompt, mode = 'gen') {
         }
 
         console.info(`[SuperDuperObjective] 이중 판정 (${strictCfg.label}) | 기본: ${baseIsTrue}, Jev: ${pct}% -> 최종: ${finalComplete}`);
-        toastr.info(`기본 판정: ${baseIsTrue ? '완료' : '미완료'} / Jev: ${pct}% (${strictCfg.label})`, '이중 판정 결과');
+        if (!finalComplete) {
+            lastCheckFailReason = `기본: ${baseIsTrue ? '완료' : '미완료'} / Jev: ${pct}% (${strictCfg.label})`;
+        }
         return finalComplete ? 'true' : 'false';
     }
 
+    if (mode === 'check') {
+        lastCheckFailReason = baseText.toLowerCase().includes('true') ? '' : '기본 판정 미충족';
+    }
     return baseText;
 }
 
@@ -1086,10 +1080,10 @@ async function checkTaskCompleted() {
         return String(true);
     } else if (!(taskResponse.includes('false'))) {
         console.warn(`checkTaskCompleted response did not contain true or false. taskResponse: ${taskResponse}`);
+        toastr.warning('판정 모델 응답을 해석하지 못했습니다 (true/false 없음).', '판정 실패');
     } else {
         console.debug(`Checked task completion. taskResponse: ${taskResponse}`);
-        // Show a toast notification when task is not completed
-        toastr.info(`시나리오 "${currentTask.description}"은(는) 아직 완료되지 않았습니다.`, '미완료');
+        toastr.info(lastCheckFailReason || '기본 판정 미충족', '시나리오 미완료');
         // If task is not completed, make sure to preserve the highlight
         setCurrentTask(taskId);
     }
@@ -1399,7 +1393,7 @@ class ObjectiveTask {
         const nextTask = getNextIncompleteTaskRecurse(taskTree);
         if (nextTask) {
             setCurrentTask(nextTask.id);
-            toastr.success(`다음 시나리오로 넘어갑니다 → "${nextTask.description}"`, '시나리오 완료');
+            toastr.success('다음 시나리오로 넘어갑니다.', '시나리오 완료');
         } else {
             // If no next task, keep the completed task highlighted
             setCurrentTask(taskId);
@@ -2820,19 +2814,7 @@ function addManualTaskCheckUi() {
             <div class="extensionsMenuExtensionButton kobj-wand-icon">${KOBJ_PIXEL_ICON}</div>
             시나리오달성기
         </div>`);
-    container.append(`
-        <div id="objective-task-manual-check-menu-item" class="list-group-item flex-container flexGap5">
-            <div id="objective-task-manual-check" class="extensionsMenuExtensionButton fa-regular fa-square-check"></div>
-            수동 시나리오 완료 체크
-        </div>`);
-    container.append(`
-        <div id="objective-task-complete-current-menu-item" class="list-group-item flex-container flexGap5">
-            <div id="objective-task-complete-current" class="extensionsMenuExtensionButton fa-regular fa-list-check"></div>
-            현재 시나리오 완료 처리
-        </div>`);
-    $('#kobj-open-menu-item').attr('title', '시나리오달성기(SuperDuperObjective) 팝업 창을 엽니다.').on('click', () => openSuperDuperPopup());
-    $('#objective-task-manual-check-menu-item').attr('title', 'AI에게 현재 시나리오가 완료되었는지 확인시킵니다.').on('click', checkTaskCompleted);
-    $('#objective-task-complete-current-menu-item').attr('title', '현재 진행 중인 시나리오를 즉시 완료 처리합니다.').on('click', markTaskCompleted);
+    $('#kobj-open-menu-item').attr('title', '시나리오달성기 팝업 창을 엽니다.').on('click', () => openSuperDuperPopup());
 }
 
 function updateChatbarBadge() {
@@ -2904,7 +2886,10 @@ function toggleQuickPopover(e) {
                     <i class="fa-solid fa-up-right-from-square"></i>
                     <span>시나리오 창 열기</span>
                 </button>
-                <hr class="kobj-soft-divider" style="margin: 0;">
+                <div id="kobj-quick-current" class="kobj-quick-current" style="display: none;">
+                    <div class="kobj-quick-current-label">현재 진행 스토리</div>
+                    <div id="kobj-quick-current-text" class="kobj-quick-current-text"></div>
+                </div>
                 <div class="kobj-quick-actions">
                     <button id="kobj-quick-prev" class="kobj-quick-action-btn" type="button" title="직전 완료된 시나리오로 다시 돌아갑니다">◀ 이전</button>
                     <button id="kobj-quick-check" class="kobj-quick-action-btn" type="button" title="지금 바로 AI/Jev 완료 판정을 실행합니다">✓ 판정</button>
@@ -2935,6 +2920,22 @@ function toggleQuickPopover(e) {
     if (pop.is(':visible')) {
         closeQuickPopover();
         return;
+    }
+
+    // 현재 진행 스토리 구글 번역 표시 업데이트
+    const curDesc = currentTask && currentTask.description ? currentTask.description.trim() : '';
+    const curBox = $('#kobj-quick-current');
+    const curTextEl = $('#kobj-quick-current-text');
+    if (curDesc) {
+        curBox.show();
+        curTextEl.text(curDesc).attr('title', `원문: ${curDesc}`);
+        translateTextToKorean(curDesc).then((res) => {
+            if (res.ok && res.text) {
+                curTextEl.text(res.text).attr('title', `원문: ${curDesc}`);
+            }
+        });
+    } else {
+        curBox.hide();
     }
 
     const btnEl = document.getElementById('kobj-chatbar-btn');
