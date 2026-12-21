@@ -31,24 +31,34 @@
     border-radius: 8px;
 }
 
-/* 팝업 오버레이 (화면 중앙 정렬) */
+/* 팝업 오버레이 (화면 중앙 정렬 + 상단 잘림 방지) */
 .kobj-popup-overlay {
     position: fixed;
-    inset: 0;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
     z-index: 9999;
     background: rgba(0, 0, 0, 0.55);
     backdrop-filter: blur(4px);
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: center;
     padding: 16px;
+    box-sizing: border-box;
+    overflow-y: auto;
 }
 
 /* 팝업 본체 (깔끔한 화이트 · 연회색 톤 + 사용자 폰트 스케일 연동) */
 .kobj-popup {
     --kobj-font-scale: 1;
     width: min(680px, 94vw);
-    max-height: 86vh;
+    max-height: calc(100vh - 32px);
+    max-height: calc(100dvh - 32px);
+    margin: auto;
     display: flex;
     flex-direction: column;
     background-color: #ffffff;
@@ -1281,12 +1291,13 @@ dialog.popup:has(.objective_duration_modal) .popup-controls,
    ========================================= */
 @media (max-width: 640px) {
     .kobj-popup-overlay {
-        padding: 8px;
+        padding: max(12px, env(safe-area-inset-top)) 8px max(12px, env(safe-area-inset-bottom));
     }
 
     .kobj-popup {
         width: 96vw;
-        max-height: 90vh;
+        max-height: calc(100vh - 24px);
+        max-height: calc(100dvh - 24px);
         border-radius: 10px;
         font-size: calc(12.5px * var(--kobj-font-scale));
     }
