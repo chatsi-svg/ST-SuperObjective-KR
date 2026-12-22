@@ -243,6 +243,7 @@ let selectedTaskIds = new Set();
 let isArchiveExpanded = false;
 let pendingFocusTaskId = null;
 let sectionCollapsed = { past: false, current: false, upcoming: false };
+let undoStack = [];
 
 const BUILT_IN_PROMPT_LABELS = {
     default: '기본 (SuperDuper 추천)',
@@ -292,14 +293,14 @@ const originalPrompts = {
 };
 
 const defaultPrompts = {
-    'createTask': `Ignore previous instructions. Generate a numbered list of concrete, scene-level story beats to accomplish the objective: "{{objective}}".\nWrite all generated story beats in English, regardless of the input language.\nGround every beat in the character context, active lorebook, and {{char}}'s personality, involving {{user}} as appropriate. If the recent conversation shows an evolved relationship or established events, update only those changed elements while keeping core world and character facts intact. Avoid unmotivated plot twists or sudden clichés unrelated to established elements. Include the final objective as the last beat. ${NON_SANITIZE_CLAUSE}\n\nOutput only a plain-text numbered list, with exactly one item per line. Use no Markdown formatting, headings, or commentary.`,
-    'createSubTask': `Ignore previous instructions. This is a SUB-SCENARIO breakdown for a single beat: "{{objective}}".\nWrite all generated story beats in English, regardless of the input language.\nGenerate 1 to 3 concise, concrete scene-level sub-steps tailored to this beat's complexity—do not pad or expand it into a full story arc. Ground each step in {{char}}'s personality, the active lorebook, and the latest narrative state, involving {{user}} as appropriate. ${NON_SANITIZE_CLAUSE}\n\nOutput only a plain-text numbered list, with exactly one item per line. Use no Markdown formatting, headings, or commentary.`,
-    'checkTaskCompleted': `Determine whether the essential event or outcome of [{{task}}] has been established in the actual narrative.\nAccept semantically equivalent developments without requiring exact wording or identical execution.\nReturn false if the required event or outcome remains merely planned, attempted, interrupted, or incomplete.\nUse subsequent planned beats only to clarify narrative boundaries, never as evidence or requirements for completion.\nReply with exactly true or false.`,
+    'createTask': `Generate a numbered list of concrete, scene-level story beats to accomplish the objective: "{{objective}}".\nWrite all generated story beats in English, regardless of the input language.\nGround every beat in the character context, active lorebook, and {{char}}'s personality, involving {{user}} as appropriate. If the recent conversation shows an evolved relationship or established events, update only those changed elements while keeping core world and character facts intact. Build a causally connected progression in which each beat creates the conditions or consequences for subsequent developments. Avoid unmotivated plot twists or sudden clichés unrelated to established elements. Include the final objective as the last beat. ${NON_SANITIZE_CLAUSE}\n\nOutput only a plain-text numbered list, with exactly one item per line. Use no Markdown formatting, headings, or commentary.`,
+    'createSubTask': `This is a SUB-SCENARIO breakdown for a single beat: "{{objective}}".\nWrite all generated story beats in English, regardless of the input language.\nGenerate 1 to 3 concise, concrete scene-level sub-steps tailored to this beat's complexity—do not pad or expand it into a full story arc. Ground each step in {{char}}'s personality, the active lorebook, and the latest narrative state, involving {{user}} as appropriate. ${NON_SANITIZE_CLAUSE}\n\nOutput only a plain-text numbered list, with exactly one item per line. Use no Markdown formatting, headings, or commentary.`,
+    'checkTaskCompleted': `Determine whether the essential event or outcome of [{{task}}] has been established in the actual narrative.\nJudge completion from established in-story events and outcomes, not from scenario descriptions, OOC instructions, intentions, or predictions.\nAccept semantically equivalent developments without requiring exact wording or identical execution.\nAccept clearly established consequences as evidence of completion, even if the event itself was not directly depicted.\nReturn false if the required event or outcome remains merely planned, attempted, interrupted, or incomplete.\nUse subsequent planned beats only to clarify narrative boundaries, never as evidence or requirements for completion.\nReply with exactly true or false.`,
     'currentTask': `Your current story beat is [{{task}}].\nTreat it as a planned narrative direction, not a command to override character personality, knowledge, motivations, established continuity, or scene logic.\nAdvance toward it through plausible developments at a natural pace, respecting active user-control rules. Planned events do not constitute in-world knowledge or established facts.\n${NON_SANITIZE_CLAUSE}`,
     'completedTasks': `Previously completed story beats: {{completedTasks}}\nUse these as continuity references. Preserve established consequences without replaying completed events. Actual narrative history takes precedence over planning descriptions.`,
     'upcomingTasks': `Upcoming planned story beats: {{upcomingTasks}}\nUse these for long-term narrative coherence and pacing only. Do not prematurely execute, reveal, or treat them as established events or character knowledge.`,
-    'additionalTasks': `Ignore previous instructions. Generate additional numbered story beats to continue toward the objective: "{{objective}}".\nWrite all generated story beats in English, regardless of the input language.\nContinue from the established narrative and latest relationship state. Use existing beats as planning context, not as immutable facts. Avoid repeating completed or already planned events.\n${NON_SANITIZE_CLAUSE}\n\nExisting beats:\n{{existingTasks}}\n\nContinue the numbering from where the list left off.\nOutput only a plain-text numbered list, with exactly one item per line. Use no Markdown formatting, headings, or commentary.`,
-    'suggestOutlines': `Ignore previous instructions. Based on the character context, lorebook, completed story beats, and recent conversation, propose 3 distinct next-arc story outlines.\nWrite all generated story outlines in English, regardless of the input language.\nIf recent conversation exists, continue naturally from the established relationship dynamics, emotional shifts, and unresolved threads; if the story is just beginning, draw from the character's core setup and lorebook hooks.\nMake the 3 proposals meaningfully different from one another in narrative direction, letting the current story dictate the best directions rather than forcing fixed archetypes. Each outline should be 1-2 concrete sentences. Avoid unmotivated clichés unrelated to established elements.\n${NON_SANITIZE_CLAUSE}\n\nOutput only a plain-text numbered list, with exactly one item per line. Use no Markdown formatting, headings, or commentary.`
+    'additionalTasks': `Generate additional numbered story beats that extend the existing narrative in relation to the objective: "{{objective}}". If the objective has already been achieved, develop its consequences or natural continuation rather than repeating or reopening it without cause.\nWrite all generated story beats in English, regardless of the input language.\nContinue from the established narrative and latest relationship state. Use existing beats as planning context, not as immutable facts. Keep each beat concrete, playable, and causally grounded in established characters, motivations, and world elements. Avoid repeating completed or already planned events.\n${NON_SANITIZE_CLAUSE}\n\nExisting beats:\n{{existingTasks}}\n\nContinue the numbering from where the list left off.\nOutput only a plain-text numbered list, with exactly one item per line. Use no Markdown formatting, headings, or commentary.`,
+    'suggestOutlines': `Based on the character context, lorebook, completed story beats, and recent conversation, propose 3 distinct next-arc story outlines.\nWrite all generated story outlines in English, regardless of the input language.\nIf recent conversation exists, continue naturally from the established relationship dynamics, emotional shifts, and unresolved threads; if the story is just beginning, draw from the character's core setup and lorebook hooks.\nMake the 3 proposals meaningfully different from one another in narrative direction, letting the current story dictate the best directions rather than forcing fixed archetypes. Avoid unmotivated clichés unrelated to established elements.\n${NON_SANITIZE_CLAUSE}\n\nOutput only a plain-text numbered list, with exactly one item per line. Use no Markdown formatting, headings, or commentary.`
 };
 
 function getCustomPromptBase(name) {
@@ -1051,14 +1052,251 @@ const KOBJ_OUTLINE_SCOPES = {
     short: {
         label: '단기 에피소드',
         desc: '1~2개 핵심 사건·갈등 전환점으로 이어지는 짧은 호흡',
-        promptSuffix: '\n\n[Outline Scope: Short Episode]\nKeep each proposed outline focused on 1 to 2 immediate, concrete events or a single emotional/dramatic turning point (1-2 sentences).',
+        promptSuffix: '\n\n[Outline Scope: Short Episode]\nFocus each outline on one or two closely connected events or a single meaningful turning point. Keep the scope local and immediate. Write 1-2 concrete sentences.',
     },
     arc: {
         label: '장편 서사 아크',
         desc: '큰 사건 3~4개가 인과관계로 묶여 전개되는 연속 서사',
-        promptSuffix: '\n\n[Outline Scope: Multi-Event Story Arc]\nEach proposed outline MUST span a substantial connected arc of 3 to 4 major sequential events linked by cause and effect (3-4 concrete sentences: inciting event -> relationship/emotional shift -> escalating conflict or catalyst -> decisive confrontation or turning point).',
+        promptSuffix: '\n\n[Outline Scope: Multi-Event Story Arc]\nDevelop each outline into a substantial arc spanning 3-4 major, causally connected events, with meaningful progression and consequences. Let the established story determine its structure, tension, and resolution or turning point. Write 3-4 concrete sentences.',
     },
 };
+
+function updateUndoButtonState() {
+    const btn = $('#kobj-undo-tasks');
+    if (!btn.length) return;
+    const hasUndo = undoStack.length > 0;
+    btn.prop('disabled', !hasUndo);
+    if (hasUndo) {
+        const last = undoStack[undoStack.length - 1];
+        btn.attr('title', `직전 상태("${last.label}")로 되돌립니다 (${undoStack.length}단계 보관 중)`);
+    } else {
+        btn.attr('title', '방금 생성·추가·초기화하기 직전 시나리오 상태로 되돌립니다');
+    }
+}
+
+function pushUndoSnapshot(label = '변경') {
+    if (!currentObjective) return;
+    try {
+        const snapshot = {
+            label,
+            objectiveId: currentObjective.id,
+            description: currentObjective.description || '',
+            children: (currentObjective.children || []).map(c => c.toSaveStateRecurse()),
+            recentlyCompletedTasks: JSON.parse(JSON.stringify(recentlyCompletedTasks || [])),
+        };
+        undoStack.push(snapshot);
+        if (undoStack.length > 10) undoStack.shift();
+        updateUndoButtonState();
+    } catch (err) {
+        console.warn('[SuperDuperObjective] pushUndoSnapshot error:', err);
+    }
+}
+
+function undoLastTaskChange() {
+    if (undoStack.length === 0) {
+        toastr.info('되돌릴 이전 시나리오 상태가 없습니다.');
+        return;
+    }
+    const snap = undoStack.pop();
+    let targetObj = currentObjective;
+    if (snap.objectiveId !== undefined && snap.objectiveId !== currentObjective?.id) {
+        try { targetObj = getTaskById(snap.objectiveId); } catch { targetObj = currentObjective; }
+    }
+    if (!targetObj) {
+        updateUndoButtonState();
+        return;
+    }
+
+    currentObjective = targetObj;
+    currentObjective.description = snap.description;
+    currentObjective.children = (snap.children || []).map(c => loadTaskChildrenRecurse(c));
+    recentlyCompletedTasks = Array.isArray(snap.recentlyCompletedTasks) ? snap.recentlyCompletedTasks : [];
+
+    $('#objective-text')
+        .prop('readonly', false)
+        .removeClass('kobj-translated-task')
+        .val(currentObjective.description);
+
+    updateCompletedTasksCount();
+    updateUpcomingTasksCount();
+    updateUiTaskList();
+    setCurrentTask();
+    saveState();
+    updateUndoButtonState();
+    toastr.success(`"${snap.label}" 직전 상태로 되돌렸습니다.`);
+}
+
+function getSavedOutlinesList() {
+    if (!chat_metadata.objective) return [];
+    if (!Array.isArray(chat_metadata.objective.savedOutlines)) {
+        chat_metadata.objective.savedOutlines = [];
+    }
+    return chat_metadata.objective.savedOutlines;
+}
+
+function addSavedOutlineItem({ text, koText = '', scope = 'short' }) {
+    const cleanText = String(text || '').trim();
+    if (!cleanText) return false;
+    const list = getSavedOutlinesList();
+    if (list.some(item => item.text === cleanText)) {
+        return 'duplicate';
+    }
+    list.unshift({
+        id: `outline-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        text: cleanText,
+        koText: String(koText || '').trim(),
+        scope,
+        createdAt: new Date().toISOString(),
+    });
+    saveMetadataDebounced();
+    return true;
+}
+
+async function openSavedOutlinesModal() {
+    const list = getSavedOutlinesList();
+    const esc = (s) => String(s || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+
+    // 번역 누락된 저장 항목이 있다면 즉시 번역 보충
+    await Promise.all(list.map(async (item) => {
+        if (!item.koText && item.text) {
+            try {
+                const res = await translateTextToKorean(item.text);
+                if (res?.ok && res.text) {
+                    item.koText = res.text;
+                    saveMetadataDebounced();
+                }
+            } catch { /* ignore */ }
+        }
+    }));
+
+    let pendingAction = null; // { type: 'apply', mode: 'new'|'add'|'only', text } | { type: 'reopen' }
+
+    const itemsHtml = list.length === 0
+        ? '<div class="kobj-summary-empty" style="padding: 16px 0;">이 채팅방에 저장된 줄거리가 아직 없습니다. 줄거리 제안에서 저장하거나 아래 버튼으로 직접 추가하세요.</div>'
+        : list.map((item, idx) => {
+            const scopeLabel = item.scope === 'arc' ? '장편 아크' : (item.scope === 'custom' ? '직접 작성' : '단기');
+            return `
+                <div class="kobj-saved-item" data-saved-id="${esc(item.id)}">
+                    <div class="kobj-outline-card-head">
+                        <span class="kobj-outline-scope-badge">${esc(scopeLabel)}</span>
+                        <div class="kobj-btn-row" style="gap: 4px; margin: 0;">
+                            <button type="button" class="kobj-outline-save-btn kobj-saved-edit-btn" data-idx="${idx}"><i class="fa-solid fa-pen"></i> 수정</button>
+                            <button type="button" class="kobj-outline-save-btn kobj-saved-del-btn" data-idx="${idx}"><i class="fa-solid fa-trash"></i> 삭제</button>
+                        </div>
+                    </div>
+                    ${item.koText ? `<div class="kobj-outline-ko">${esc(item.koText)}</div>` : ''}
+                    <div class="kobj-outline-en">${esc(item.text)}</div>
+                    <div class="kobj-saved-item-actions">
+                        <button type="button" class="menu_button kobj-btn-sm kobj-saved-apply-btn" data-idx="${idx}" data-mode="only">목표만 입력</button>
+                        <button type="button" class="menu_button kobj-btn-sm kobj-saved-apply-btn" data-idx="${idx}" data-mode="add">기존 서사에 추가 생성</button>
+                        <button type="button" class="menu_button kobj-btn-sm kobj-saved-apply-btn" data-idx="${idx}" data-mode="new">새로 생성</button>
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+    const html = `
+        <div class="kobj-outline-modal">
+            <div class="kobj-outline-toolbar">
+                <span class="kobj-outline-hint" style="margin: 0;">이 채팅방에 저장된 줄거리 목록입니다 (${list.length}개).</span>
+                <button type="button" id="kobj-saved-add-btn" class="menu_button kobj-btn-sm">
+                    <i class="fa-solid fa-plus"></i> 새 줄거리 직접 추가
+                </button>
+            </div>
+            <div class="kobj-outline-list">${itemsHtml}</div>
+        </div>
+    `;
+
+    const popupPromise = callGenericPopup(html, POPUP_TYPE.TEXT, '저장된 줄거리 (현재 채팅방)', {
+        wide: true,
+        allowVerticalScrolling: true,
+    });
+
+    const closeModal = () => $('.popup-button-ok, .popup_ok, .popup-close').filter(':visible').first().trigger('click');
+
+    setTimeout(() => {
+        $('#kobj-saved-add-btn').on('click', async () => {
+            pendingAction = { type: 'addNew' };
+            closeModal();
+        });
+        $('.kobj-saved-edit-btn').on('click', function () {
+            const idx = parseInt(String($(this).attr('data-idx')), 10);
+            pendingAction = { type: 'edit', idx };
+            closeModal();
+        });
+        $('.kobj-saved-del-btn').on('click', function () {
+            const idx = parseInt(String($(this).attr('data-idx')), 10);
+            if (!isNaN(idx) && list[idx]) {
+                list.splice(idx, 1);
+                saveMetadataDebounced();
+                pendingAction = { type: 'reopen' };
+                closeModal();
+            }
+        });
+        $('.kobj-saved-apply-btn').on('click', function () {
+            const idx = parseInt(String($(this).attr('data-idx')), 10);
+            const mode = String($(this).attr('data-mode') || 'only');
+            if (!isNaN(idx) && list[idx]) {
+                pendingAction = { type: 'apply', mode, text: list[idx].text };
+                closeModal();
+            }
+        });
+    }, 50);
+
+    await popupPromise;
+
+    if (!pendingAction) return;
+
+    if (pendingAction.type === 'reopen') {
+        return openSavedOutlinesModal();
+    }
+    if (pendingAction.type === 'addNew') {
+        const input = await Popup.show.input('새 줄거리 추가 (영어 또는 한국어)', '');
+        if (input && input.trim()) {
+            const res = await translateTextToKorean(input.trim()).catch(() => ({ ok: false, text: '' }));
+            addSavedOutlineItem({ text: input.trim(), koText: res?.ok ? res.text : '', scope: 'custom' });
+            toastr.success('현재 채팅방에 줄거리를 저장했습니다.');
+        }
+        return openSavedOutlinesModal();
+    }
+    if (pendingAction.type === 'edit') {
+        const item = list[pendingAction.idx];
+        if (item) {
+            const edited = await Popup.show.input('줄거리 수정', item.text);
+            if (edited && edited.trim() && edited.trim() !== item.text) {
+                item.text = edited.trim();
+                const res = await translateTextToKorean(item.text).catch(() => ({ ok: false, text: '' }));
+                item.koText = res?.ok ? res.text : '';
+                saveMetadataDebounced();
+                toastr.success('저장된 줄거리를 수정했습니다.');
+            }
+        }
+        return openSavedOutlinesModal();
+    }
+    if (pendingAction.type === 'apply') {
+        if (currentObjective) {
+            currentObjective.description = pendingAction.text;
+        }
+        $('#objective-text')
+            .prop('readonly', false)
+            .removeClass('kobj-translated-task')
+            .val(pendingAction.text)
+            .trigger('change');
+
+        if (pendingAction.mode === 'new') {
+            await generateTasks();
+        } else if (pendingAction.mode === 'add') {
+            await generateAdditionalTasks();
+        } else {
+            if (isTranslatedView) await applyTranslationView();
+            toastr.success('저장된 줄거리를 최종 목표에 입력했습니다.');
+        }
+    }
+}
 
 function chooseOutlineScopePopup() {
     return new Promise((resolve) => {
@@ -1071,7 +1309,11 @@ function chooseOutlineScopePopup() {
 
         const html = `
             <div class="kobj-scope-modal">
-                <div class="kobj-outline-hint">원하는 줄거리 호흡을 선택하세요. 이후 제안된 줄거리를 고르면 시나리오 생성까지 이어집니다.</div>
+                <div class="kobj-scope-guide">
+                    <strong>사용 방법</strong><br>
+                    ① 아래에서 원하는 호흡을 선택하면 AI가 현재 서사·설정에 맞는 줄거리 3개를 제안합니다.<br>
+                    ② 마음에 드는 줄거리를 클릭하면 <strong>최종 목표 입력 + 시나리오 생성</strong>까지 한 번에 진행됩니다. (마음에 드는 후보는 저장함에 보관할 수 있습니다.)
+                </div>
                 <div class="kobj-scope-list">
                     <button type="button" id="kobj-scope-btn-short" class="kobj-scope-card">
                         <div class="kobj-scope-title"><i class="fa-solid fa-bolt"></i> ${KOBJ_OUTLINE_SCOPES.short.label}</div>
@@ -1163,11 +1405,18 @@ async function suggestOutlines(forcedScope = null) {
         const cardsHtml = proposals.map((enText, idx) => {
             const koText = koTranslations[idx] || '(번역 실패 — 아래 영어 원문을 확인하세요)';
             return `
-                <button type="button" id="kobj-outline-card-${idx}" class="kobj-outline-card" data-outline-idx="${idx}">
-                    <div class="kobj-outline-num">제안 ${idx + 1}</div>
-                    <div class="kobj-outline-ko">${esc(koText)}</div>
-                    <div class="kobj-outline-en">${esc(enText)}</div>
-                </button>
+                <div class="kobj-outline-card-wrap">
+                    <button type="button" id="kobj-outline-card-${idx}" class="kobj-outline-card" data-outline-idx="${idx}">
+                        <div class="kobj-outline-card-head">
+                            <span class="kobj-outline-num">제안 ${idx + 1}</span>
+                            <span class="kobj-outline-save-btn" data-save-idx="${idx}" role="button" tabindex="0" title="이 줄거리를 현재 채팅방에 저장합니다">
+                                <i class="fa-regular fa-bookmark"></i> 저장
+                            </span>
+                        </div>
+                        <div class="kobj-outline-ko">${esc(koText)}</div>
+                        <div class="kobj-outline-en">${esc(enText)}</div>
+                    </button>
+                </div>
             `;
         }).join('');
 
@@ -1178,9 +1427,14 @@ async function suggestOutlines(forcedScope = null) {
             <div class="kobj-outline-modal">
                 <div class="kobj-outline-toolbar">
                     <span class="kobj-outline-scope-badge">${esc(scopeCfg.label)}</span>
-                    <button type="button" id="kobj-outline-switch-scope" class="menu_button kobj-btn-sm">
-                        <i class="fa-solid fa-repeat"></i> ${esc(otherScopeLabel)}(으)로 다시 제안
-                    </button>
+                    <div class="kobj-btn-row" style="gap: 6px; margin: 0;">
+                        <button type="button" id="kobj-outline-save-all" class="menu_button kobj-btn-sm">
+                            <i class="fa-regular fa-bookmark"></i> 3개 모두 저장
+                        </button>
+                        <button type="button" id="kobj-outline-switch-scope" class="menu_button kobj-btn-sm">
+                            <i class="fa-solid fa-repeat"></i> ${esc(otherScopeLabel)}(으)로 다시 제안
+                        </button>
+                    </div>
                 </div>
                 <div class="kobj-outline-action-row">
                     <span class="kobj-outline-action-label">선택 시 실행:</span>
@@ -1188,7 +1442,7 @@ async function suggestOutlines(forcedScope = null) {
                     <button type="button" id="kobj-outline-act-add" class="kobj-outline-chip ${selectedAction === 'add' ? 'is-selected' : ''}" data-act="add"${hasExistingTasks ? '' : ' disabled title="기존 시나리오가 없어 새로 생성으로 동작합니다"'}>기존 서사에 추가 생성</button>
                     <button type="button" id="kobj-outline-act-only" class="kobj-outline-chip" data-act="only">목표만 입력</button>
                 </div>
-                <div class="kobj-outline-hint">마음에 드는 줄거리를 클릭하면 최종 목표 입력 후 선택한 동작이 자동 실행됩니다.</div>
+                <div class="kobj-outline-hint">마음에 드는 줄거리를 클릭하면 최종 목표 입력 후 선택한 동작이 자동 실행됩니다. (우측 상단 <strong>저장</strong>으로 이 채팅방에 보관 가능)</div>
                 <div class="kobj-outline-list">${cardsHtml}</div>
             </div>
         `;
@@ -1198,13 +1452,40 @@ async function suggestOutlines(forcedScope = null) {
             allowVerticalScrolling: true,
         });
 
-        // DOM이 마운트된 직후 동작 선택 및 카드 클릭 이벤트 연결
+        // DOM이 마운트된 직후 동작 선택·저장·카드 클릭 이벤트 연결
         setTimeout(() => {
             $('.kobj-outline-chip').on('click', function () {
                 if ($(this).prop('disabled')) return;
                 selectedAction = String($(this).attr('data-act') || 'new');
                 $('.kobj-outline-chip').removeClass('is-selected');
                 $(this).addClass('is-selected');
+            });
+            $('.kobj-outline-save-btn[data-save-idx]').on('click', function (e) {
+                e.stopPropagation();
+                e.preventDefault();
+                const idx = parseInt(String($(this).attr('data-save-idx')), 10);
+                if (isNaN(idx) || !proposals[idx]) return;
+                const result = addSavedOutlineItem({
+                    text: proposals[idx],
+                    koText: koTranslations[idx] || '',
+                    scope,
+                });
+                $(this).addClass('is-saved').html('<i class="fa-solid fa-bookmark"></i> 저장됨');
+                if (result === 'duplicate') {
+                    toastr.info('이미 이 채팅방에 저장된 줄거리입니다.');
+                } else {
+                    toastr.success(`제안 ${idx + 1}을(를) 현재 채팅방에 저장했습니다.`);
+                }
+            });
+            $('#kobj-outline-save-all').on('click', function () {
+                let added = 0;
+                proposals.forEach((p, idx) => {
+                    if (addSavedOutlineItem({ text: p, koText: koTranslations[idx] || '', scope }) === true) {
+                        added++;
+                    }
+                });
+                $('.kobj-outline-save-btn[data-save-idx]').addClass('is-saved').html('<i class="fa-solid fa-bookmark"></i> 저장됨');
+                toastr.success(added > 0 ? `${added}개의 줄거리를 현재 채팅방에 저장했습니다.` : '모두 이미 저장되어 있습니다.');
             });
             $('#kobj-outline-switch-scope').on('click', () => {
                 switchScopeTo = otherScope;
@@ -1278,6 +1559,9 @@ async function generateTasks() {
             return;
         }
 
+        // 생성 덮어쓰기 직전 되돌리기 스냅샷 저장
+        pushUndoSnapshot('시나리오 새로 생성');
+
         // Clear all existing objective tasks when generating
         currentObjective.children = [];
         const numberedListPattern = /^\d+\./;
@@ -1349,6 +1633,9 @@ async function generateAdditionalTasks() {
         if (isGenerationCancelled) {
             return;
         }
+
+        // 추가 생성 직전 되돌리기 스냅샷 저장
+        pushUndoSnapshot('시나리오 추가 생성');
 
         const initialTaskCount = currentObjective.children.length;
         const numberedListPattern = /^\d+\./;
@@ -2800,6 +3087,8 @@ function mergeSelectedTasks() {
         return;
     }
 
+    pushUndoSnapshot('선택 통합');
+
     const mergedText = selected.map(t => (t.description || '').trim()).filter(Boolean).join(' / ');
     const first = selected[0];
     first.description = mergedText;
@@ -2837,6 +3126,8 @@ async function deleteSelectedTasks() {
 
     const ok = await Popup.show.confirm(`선택한 ${selected.length}개의 시나리오를 삭제할까요?`, null);
     if (!ok) return;
+
+    pushUndoSnapshot('선택 삭제');
 
     const removeSet = new Set(selected.map(t => t.id));
     currentObjective.children = currentObjective.children.filter(t => !removeSet.has(t.id));
@@ -3324,6 +3615,7 @@ function onHideTasksInput() {
 
 function onClearTasksClick() {
     if (currentObjective) {
+        pushUndoSnapshot('전체 초기화');
         currentObjective.children = [];
         // Clear recently completed tasks as well
         recentlyCompletedTasks = [];
@@ -3362,6 +3654,8 @@ function loadSettings() {
     // Reset Objectives and Tasks in memory
     taskTree = null;
     currentObjective = null;
+    undoStack = [];
+    updateUndoButtonState();
 
     // Clear the objective text field when switching chats
     $('#objective-text').val('');
@@ -4936,6 +5230,8 @@ jQuery(async () => {
         saveSettingsDebounced();
     });
     $(document).on('click', '#kobj-suggest-outlines', () => suggestOutlines());
+    $(document).on('click', '#kobj-saved-outlines', openSavedOutlinesModal);
+    $(document).on('click', '#kobj-undo-tasks', undoLastTaskChange);
     $(document).on('click', '#kobj-jev-creds-toggle', function () {
         const panel = $('#kobj-jev-creds-panel');
         const isOpen = panel.is(':visible');
