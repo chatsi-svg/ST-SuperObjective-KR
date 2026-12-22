@@ -300,7 +300,7 @@ const defaultPrompts = {
     'completedTasks': `Previously completed story beats: {{completedTasks}}\nUse these as continuity references. Preserve established consequences without replaying completed events. Actual narrative history takes precedence over planning descriptions.`,
     'upcomingTasks': `Upcoming planned story beats: {{upcomingTasks}}\nUse these for long-term narrative coherence and pacing only. Do not prematurely execute, reveal, or treat them as established events or character knowledge.`,
     'additionalTasks': `Generate additional numbered story beats that extend the existing narrative in relation to the objective: "{{objective}}". If the objective has already been achieved, develop its consequences or natural continuation rather than repeating or reopening it without cause.\nWrite all generated story beats in English, regardless of the input language.\nContinue from the established narrative and latest relationship state. Use existing beats as planning context, not as immutable facts. Keep each beat concrete, playable, and causally grounded in established characters, motivations, and world elements. Avoid repeating completed or already planned events.\n${NON_SANITIZE_CLAUSE}\n\nExisting beats:\n{{existingTasks}}\n\nContinue the numbering from where the list left off.\nOutput only a plain-text numbered list (1., 2., 3., etc.), one item per line, without Markdown, headings, or commentary.`,
-    'suggestOutlines': `Based on the character context and active lorebook, propose 3 distinct, fresh story outlines. Use recent conversation and completed story beats to establish current relationships, narrative continuity, and world state, not to limit proposals to the immediate scene.\nWrite all generated story outlines in English, regardless of the input language.\nIntroduce genuinely new events, situations, or developments rather than merely extending or rehashing the latest scene. Draw from character motivations, existing world elements, unresolved threads, or plausible new circumstances.\nMake the 3 proposals meaningfully distinct in narrative direction while preserving established characterization, relationships, and world logic. Avoid unmotivated twists or forced clichés.\n${NON_SANITIZE_CLAUSE}\n\nOutput only a plain-text numbered list (1., 2., 3., etc.), one item per line, without Markdown, headings, or commentary.`
+    'suggestOutlines': `Based on the character context and active lorebook, propose 3 distinct story outlines. Treat the background snapshot only as reference for current relationships—do NOT continue or resolve the immediately preceding scene.\nWrite all generated story outlines in English, regardless of the input language.\nDraw inspiration from classic dramatic setups in novels, films, TV dramas, and story-driven games, adapting them naturally to {{char}} and {{user}}'s world rather than copying literally. Ground every proposal in concrete people, places, duties, or personal flaws from the character sheet and lorebook, avoiding generic filler (like unmotivated assassins or mysterious letters).\nMake the 3 proposals meaningfully different in narrative direction.\n${NON_SANITIZE_CLAUSE}\n\nOutput only a plain-text numbered list (1., 2., 3., etc.), one item per line, without Markdown, headings, or commentary.`
 };
 
 function getCustomPromptBase(name) {
@@ -890,14 +890,24 @@ async function callModelWithProfileOrDefault(prompt, mode = 'gen') {
     let profileContent = prompt;
     if (mode !== 'check') {
         const charCtxInfo = await getCharacterContextForGeneration();
-        const recentChatCount = mode === 'outline' ? 16 : 8;
+        const recentChatCount = mode === 'outline' ? 3 : 8;
         const recentChat = getRecentChatContextText(recentChatCount);
         const completedSummary = mode === 'outline' ? getCompletedBeatsSummaryForOutline() : '';
 
         const profileParts = [];
         if (charCtxInfo.text) profileParts.push(`[Character, Persona & Lorebook Context]\n${charCtxInfo.text}`);
-        if (completedSummary) profileParts.push(`[Completed Story Beats]\n${completedSummary}`);
-        if (recentChat) profileParts.push(`[Recent Conversation]\n${recentChat}`);
+        if (completedSummary) {
+            const sumHeader = mode === 'outline'
+                ? '[Background Reference Only — Recent Completed Beats]'
+                : '[Completed Story Beats]';
+            profileParts.push(`${sumHeader}\n${completedSummary}`);
+        }
+        if (recentChat) {
+            const chatHeader = mode === 'outline'
+                ? '[Background Reference Only — Current Relationship Snapshot]'
+                : '[Recent Conversation]';
+            profileParts.push(`${chatHeader}\n${recentChat}`);
+        }
         if (profileParts.length > 0) {
             profileContent = `${profileParts.join('\n\n')}\n\n${prompt}`;
         }
@@ -1045,19 +1055,19 @@ function getCompletedBeatsSummaryForOutline() {
             }
         }
     }
-    return items.slice(-10).map((d, i) => `${i + 1}. ${d}`).join('\n');
+    return items.slice(-3).map((d, i) => `${i + 1}. ${d}`).join('\n');
 }
 
 const KOBJ_OUTLINE_SCOPES = {
     short: {
         label: '단기 에피소드',
-        desc: '1~2개 핵심 사건·갈등 전환점으로 이어지는 짧은 호흡',
-        promptSuffix: '\n\n[Outline Scope: Short Episode]\nFocus each outline on one or two closely connected events or a single meaningful turning point. Keep the scope local and immediate. Write 1-2 concrete sentences.',
+        desc: '1개 완결된 에피소드 중심의 짧은 호흡',
+        promptSuffix: '\n\n[Outline Scope: Short Episode]\nPropose a single complete episode centered on one main situation or event (including its immediate catalyst and aftermath). Write 1-2 concrete sentences.',
     },
     arc: {
         label: '장편 서사 아크',
-        desc: '큰 사건 3~4개가 인과관계로 묶여 전개되는 연속 서사',
-        promptSuffix: '\n\n[Outline Scope: Multi-Event Story Arc]\nOutline a broad story arc spanning 3-4 major, causally connected developments or turning points. Focus on what happens and what meaningfully changes, leaving scene-level details and buildup to later beat generation. Write 3-4 broad sentences.',
+        desc: '서로 다른 날·장소·상황의 3~4개 별개 사건이 이어지는 큰 서사',
+        promptSuffix: '\n\n[Outline Scope: Multi-Episode Story Arc]\nPropose a long-term story arc spanning 3-4 distinct incidents occurring across different days, locations, or situations—NEVER stretch one single incident (preparation -> event -> aftermath) into multiple sentences. Each sentence must introduce a genuinely new, separate event triggered by the fallout of the previous one. Write 3-4 broad sentences.',
     },
 };
 
@@ -1401,6 +1411,7 @@ async function suggestOutlines(forcedScope = null) {
         let selectedAction = hasExistingTasks ? 'add' : 'new';
         let chosenIndex = -1;
         let switchScopeTo = null;
+        let regenSameScope = false;
 
         const cardsHtml = proposals.map((enText, idx) => {
             const koText = koTranslations[idx] || '(번역 실패 — 아래 영어 원문을 확인하세요)';
@@ -1427,12 +1438,15 @@ async function suggestOutlines(forcedScope = null) {
             <div class="kobj-outline-modal">
                 <div class="kobj-outline-toolbar">
                     <span class="kobj-outline-scope-badge">${esc(scopeCfg.label)}</span>
-                    <div class="kobj-btn-row" style="gap: 6px; margin: 0;">
-                        <button type="button" id="kobj-outline-save-all" class="menu_button kobj-btn-sm">
-                            <i class="fa-regular fa-bookmark"></i> 3개 모두 저장
+                    <div class="kobj-outline-tool-group">
+                        <button type="button" id="kobj-outline-save-all" class="kobj-outline-tool-btn">
+                            <i class="fa-regular fa-bookmark"></i> ${proposals.length}개 모두 저장
                         </button>
-                        <button type="button" id="kobj-outline-switch-scope" class="menu_button kobj-btn-sm">
-                            <i class="fa-solid fa-repeat"></i> ${esc(otherScopeLabel)}(으)로 다시 제안
+                        <button type="button" id="kobj-outline-switch-scope" class="kobj-outline-tool-btn">
+                            <i class="fa-solid fa-repeat"></i> ${esc(otherScopeLabel)} 전환
+                        </button>
+                        <button type="button" id="kobj-outline-regen" class="kobj-outline-tool-btn is-accent">
+                            <i class="fa-solid fa-rotate"></i> 다시 만들기
                         </button>
                     </div>
                 </div>
@@ -1452,7 +1466,7 @@ async function suggestOutlines(forcedScope = null) {
             allowVerticalScrolling: true,
         });
 
-        // DOM이 마운트된 직후 동작 선택·저장·카드 클릭 이벤트 연결
+        // DOM이 마운트된 직후 동작 선택·저장·전환·재생성·카드 클릭 이벤트 연결
         setTimeout(() => {
             $('.kobj-outline-chip').on('click', function () {
                 if ($(this).prop('disabled')) return;
@@ -1491,6 +1505,10 @@ async function suggestOutlines(forcedScope = null) {
                 switchScopeTo = otherScope;
                 $('.popup-button-ok, .popup_ok, .popup-close').filter(':visible').first().trigger('click');
             });
+            $('#kobj-outline-regen').on('click', () => {
+                regenSameScope = true;
+                $('.popup-button-ok, .popup_ok, .popup-close').filter(':visible').first().trigger('click');
+            });
             for (let i = 0; i < proposals.length; i++) {
                 $(`#kobj-outline-card-${i}`).on('click', () => {
                     chosenIndex = i;
@@ -1501,6 +1519,9 @@ async function suggestOutlines(forcedScope = null) {
 
         await popupPromise;
 
+        if (regenSameScope) {
+            return suggestOutlines(scope);
+        }
         if (switchScopeTo) {
             return suggestOutlines(switchScopeTo);
         }
