@@ -118,6 +118,26 @@ async function applyTranslationView() {
     const btn = $('#kobj-translate-btn');
     btn.toggleClass('is-active', isTranslatedView);
 
+    // 최종 목표 입력칸(#objective-text) 번역 보기 연동 (원문은 currentObjective.description에 보존)
+    const objInput = $('#objective-text');
+    const objRaw = currentObjective?.description || '';
+    if (objInput.length) {
+        if (!isTranslatedView) {
+            objInput.val(objRaw)
+                .prop('readonly', false)
+                .removeAttr('title')
+                .removeClass('kobj-translated-task');
+        } else if (objRaw.trim()) {
+            const objRes = await translateTextToKorean(objRaw);
+            if (isTranslatedView) {
+                objInput.val(objRes.text)
+                    .prop('readonly', true)
+                    .attr('title', `원문: ${objRaw}`)
+                    .addClass('kobj-translated-task');
+            }
+        }
+    }
+
     if (!currentObjective || !currentObjective.children || currentObjective.children.length === 0) {
         return;
     }
@@ -1027,15 +1047,79 @@ function getCompletedBeatsSummaryForOutline() {
     return items.slice(-10).map((d, i) => `${i + 1}. ${d}`).join('\n');
 }
 
-async function suggestOutlines() {
+const KOBJ_OUTLINE_SCOPES = {
+    short: {
+        label: '단기 에피소드',
+        desc: '1~2개 핵심 사건·갈등 전환점으로 이어지는 짧은 호흡',
+        promptSuffix: '\n\n[Outline Scope: Short Episode]\nKeep each proposed outline focused on 1 to 2 immediate, concrete events or a single emotional/dramatic turning point (1-2 sentences).',
+    },
+    arc: {
+        label: '장편 서사 아크',
+        desc: '큰 사건 3~4개가 인과관계로 묶여 전개되는 연속 서사',
+        promptSuffix: '\n\n[Outline Scope: Multi-Event Story Arc]\nEach proposed outline MUST span a substantial connected arc of 3 to 4 major sequential events linked by cause and effect (3-4 concrete sentences: inciting event -> relationship/emotional shift -> escalating conflict or catalyst -> decisive confrontation or turning point).',
+    },
+};
+
+function chooseOutlineScopePopup() {
+    return new Promise((resolve) => {
+        let settled = false;
+        const finish = (val) => {
+            if (settled) return;
+            settled = true;
+            resolve(val);
+        };
+
+        const html = `
+            <div class="kobj-scope-modal">
+                <div class="kobj-outline-hint">원하는 줄거리 호흡을 선택하세요. 이후 제안된 줄거리를 고르면 시나리오 생성까지 이어집니다.</div>
+                <div class="kobj-scope-list">
+                    <button type="button" id="kobj-scope-btn-short" class="kobj-scope-card">
+                        <div class="kobj-scope-title"><i class="fa-solid fa-bolt"></i> ${KOBJ_OUTLINE_SCOPES.short.label}</div>
+                        <div class="kobj-scope-desc">${KOBJ_OUTLINE_SCOPES.short.desc}</div>
+                    </button>
+                    <button type="button" id="kobj-scope-btn-arc" class="kobj-scope-card">
+                        <div class="kobj-scope-title"><i class="fa-solid fa-book-open"></i> ${KOBJ_OUTLINE_SCOPES.arc.label}</div>
+                        <div class="kobj-scope-desc">${KOBJ_OUTLINE_SCOPES.arc.desc}</div>
+                    </button>
+                </div>
+            </div>
+        `;
+
+        const popupPromise = callGenericPopup(html, POPUP_TYPE.TEXT, '줄거리 호흡 선택', {
+            wide: false,
+            allowVerticalScrolling: false,
+        });
+
+        setTimeout(() => {
+            $('#kobj-scope-btn-short').on('click', () => {
+                finish('short');
+                $('.popup-button-ok, .popup_ok, .popup-close').filter(':visible').first().trigger('click');
+            });
+            $('#kobj-scope-btn-arc').on('click', () => {
+                finish('arc');
+                $('.popup-button-ok, .popup_ok, .popup-close').filter(':visible').first().trigger('click');
+            });
+        }, 40);
+
+        popupPromise.then(() => finish(null)).catch(() => finish(null));
+    });
+}
+
+async function suggestOutlines(forcedScope = null) {
+    const scope = (forcedScope === 'short' || forcedScope === 'arc')
+        ? forcedScope
+        : await chooseOutlineScopePopup();
+    if (!scope) return;
+
+    const scopeCfg = KOBJ_OUTLINE_SCOPES[scope];
     const btn = $('#kobj-suggest-outlines');
     const origHtml = btn.html();
     btn.prop('disabled', true).html('<i class="fa-solid fa-spinner fa-spin"></i> 제안 중...');
-    toastr.info('최근 서사와 설정을 바탕으로 다음 줄거리를 제안받고 있습니다...', '줄거리 제안');
+    toastr.info(`[${scopeCfg.label}] 호흡으로 다음 줄거리를 제안받고 있습니다...`, '줄거리 제안');
 
     try {
         const template = objectivePrompts.suggestOutlines || defaultPrompts.suggestOutlines;
-        const prompt = substituteParamsPrompts(template, false) + buildGenRefPromptSuffix(false);
+        const prompt = substituteParamsPrompts(template, false) + scopeCfg.promptSuffix + buildGenRefPromptSuffix(false);
         const rawResponse = await callModelWithProfileOrDefault(prompt, 'outline');
 
         const numberedPattern = /^\d+[.)]\s*/;
@@ -1053,9 +1137,16 @@ async function suggestOutlines() {
             return;
         }
 
-        // 영어 원문과 한국어 번역 미리보기를 병렬로 준비
+        // 영어 원문과 한국어 번역 미리보기를 병렬로 준비 (번역 버튼 상태와 무관하게 항상 표시)
         const koTranslations = await Promise.all(
-            proposals.map(text => translateTextToKorean(text).catch(() => ''))
+            proposals.map(async (text) => {
+                try {
+                    const res = await translateTextToKorean(text);
+                    return (res && res.ok && res.text) ? res.text : '';
+                } catch {
+                    return '';
+                }
+            })
         );
 
         const esc = (s) => String(s || '')
@@ -1063,6 +1154,11 @@ async function suggestOutlines() {
             .replace(/</g, '&lt;')
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;');
+
+        const hasExistingTasks = Boolean(currentObjective && Array.isArray(currentObjective.children) && currentObjective.children.length > 0);
+        let selectedAction = hasExistingTasks ? 'add' : 'new';
+        let chosenIndex = -1;
+        let switchScopeTo = null;
 
         const cardsHtml = proposals.map((enText, idx) => {
             const koText = koTranslations[idx] || '(번역 실패 — 아래 영어 원문을 확인하세요)';
@@ -1075,31 +1171,81 @@ async function suggestOutlines() {
             `;
         }).join('');
 
+        const otherScope = scope === 'short' ? 'arc' : 'short';
+        const otherScopeLabel = KOBJ_OUTLINE_SCOPES[otherScope].label;
+
         const modalHtml = `
             <div class="kobj-outline-modal">
-                <div class="kobj-outline-hint">원하는 줄거리를 클릭하면 최종 목표 칸에 영어 원문이 자동으로 입력됩니다.</div>
+                <div class="kobj-outline-toolbar">
+                    <span class="kobj-outline-scope-badge">${esc(scopeCfg.label)}</span>
+                    <button type="button" id="kobj-outline-switch-scope" class="menu_button kobj-btn-sm">
+                        <i class="fa-solid fa-repeat"></i> ${esc(otherScopeLabel)}(으)로 다시 제안
+                    </button>
+                </div>
+                <div class="kobj-outline-action-row">
+                    <span class="kobj-outline-action-label">선택 시 실행:</span>
+                    <button type="button" id="kobj-outline-act-new" class="kobj-outline-chip ${selectedAction === 'new' ? 'is-selected' : ''}" data-act="new">새로 생성</button>
+                    <button type="button" id="kobj-outline-act-add" class="kobj-outline-chip ${selectedAction === 'add' ? 'is-selected' : ''}" data-act="add"${hasExistingTasks ? '' : ' disabled title="기존 시나리오가 없어 새로 생성으로 동작합니다"'}>기존 서사에 추가 생성</button>
+                    <button type="button" id="kobj-outline-act-only" class="kobj-outline-chip" data-act="only">목표만 입력</button>
+                </div>
+                <div class="kobj-outline-hint">마음에 드는 줄거리를 클릭하면 최종 목표 입력 후 선택한 동작이 자동 실행됩니다.</div>
                 <div class="kobj-outline-list">${cardsHtml}</div>
             </div>
         `;
 
-        const popupPromise = callGenericPopup(modalHtml, POPUP_TYPE.TEXT, '다음 줄거리 제안', {
+        const popupPromise = callGenericPopup(modalHtml, POPUP_TYPE.TEXT, `다음 줄거리 제안 (${scopeCfg.label})`, {
             wide: true,
             allowVerticalScrolling: true,
         });
 
-        // DOM이 마운트된 직후 카드 클릭 이벤트 연결
+        // DOM이 마운트된 직후 동작 선택 및 카드 클릭 이벤트 연결
         setTimeout(() => {
+            $('.kobj-outline-chip').on('click', function () {
+                if ($(this).prop('disabled')) return;
+                selectedAction = String($(this).attr('data-act') || 'new');
+                $('.kobj-outline-chip').removeClass('is-selected');
+                $(this).addClass('is-selected');
+            });
+            $('#kobj-outline-switch-scope').on('click', () => {
+                switchScopeTo = otherScope;
+                $('.popup-button-ok, .popup_ok, .popup-close').filter(':visible').first().trigger('click');
+            });
             for (let i = 0; i < proposals.length; i++) {
                 $(`#kobj-outline-card-${i}`).on('click', () => {
-                    $('#objective-text').val(proposals[i]).trigger('change');
-                    // 현재 열려있는 SillyTavern 팝업 닫기
+                    chosenIndex = i;
                     $('.popup-button-ok, .popup_ok, .popup-close').filter(':visible').first().trigger('click');
-                    toastr.success(`제안 ${i + 1}이(가) 최종 목표에 입력되었습니다.`);
                 });
             }
         }, 50);
 
         await popupPromise;
+
+        if (switchScopeTo) {
+            return suggestOutlines(switchScopeTo);
+        }
+
+        if (chosenIndex >= 0 && proposals[chosenIndex]) {
+            const chosenText = proposals[chosenIndex];
+            if (currentObjective) {
+                currentObjective.description = chosenText;
+            }
+            $('#objective-text')
+                .prop('readonly', false)
+                .removeClass('kobj-translated-task')
+                .val(chosenText)
+                .trigger('change');
+
+            if (selectedAction === 'new') {
+                await generateTasks();
+            } else if (selectedAction === 'add') {
+                await generateAdditionalTasks();
+            } else {
+                if (isTranslatedView) {
+                    await applyTranslationView();
+                }
+                toastr.success(`제안 ${chosenIndex + 1}이(가) 최종 목표에 입력되었습니다.`);
+            }
+        }
     } catch (err) {
         console.error('[SuperDuperObjective] suggestOutlines error:', err);
         toastr.error(`줄거리 제안 실패: ${err?.message || err}`);
@@ -4789,7 +4935,7 @@ jQuery(async () => {
         extension_settings.objective.outlineProfileId = String($(this).val() || '');
         saveSettingsDebounced();
     });
-    $(document).on('click', '#kobj-suggest-outlines', suggestOutlines);
+    $(document).on('click', '#kobj-suggest-outlines', () => suggestOutlines());
     $(document).on('click', '#kobj-jev-creds-toggle', function () {
         const panel = $('#kobj-jev-creds-panel');
         const isOpen = panel.is(':visible');
