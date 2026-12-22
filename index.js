@@ -427,8 +427,8 @@ const JEV_STRICTNESS = {
         threshold: 0.75,
         instructions: 'Has the objective "[{{task}}]" clearly been fulfilled in the recent roleplay conversation?',
         criteria: {
-            true: 'The key action or outcome of the objective has actually occurred in the scene.',
-            false: 'The key action or outcome has not occurred yet.',
+            true: 'The core event or outcome is clearly and conclusively established through actual in-story events or unmistakable consequences (semantically equivalent fulfillment counts; ignore OOC or planned beats).',
+            false: 'The beat is only planned, attempted, interrupted, partially fulfilled, ambiguous, or inferred solely from OOC, scenario instructions, or upcoming beats.',
         },
     },
     balanced: {
@@ -437,17 +437,17 @@ const JEV_STRICTNESS = {
         soloThreshold: 0.70,
         instructions: 'Has the main event or goal of "[{{task}}]" happened or been resolved in the recent roleplay?',
         criteria: {
-            true: 'The main event or goal has taken place or been resolved in the conversation.',
-            false: 'The main event or goal has not happened yet.',
+            true: 'The main event or outcome is established via direct depiction, semantically equivalent action, or clearly established in-story consequences (not merely OOC or planned text).',
+            false: 'The beat remains unfulfilled, partially fulfilled, only planned, attempted, interrupted, or unsupported by actual narrative evidence.',
         },
     },
     lenient: {
         label: '느슨',
         threshold: 0.35,
-        instructions: 'Has the story covered or moved past "[{{task}}]" in the recent conversation?',
+        instructions: 'Does the recent roleplay provide sufficient direct or indirect evidence that "[{{task}}]" has occurred or been fulfilled?',
         criteria: {
-            true: 'The story has addressed, covered, or moved past this beat.',
-            false: 'The beat has not been touched on yet.',
+            true: 'Sufficient in-story evidence—including indirect outcomes, skipped transitions, or semantically equivalent beats—shows the beat has occurred or been resolved.',
+            false: 'The beat has not occurred, remains partially fulfilled, or is supported only by plans, attempts, interruptions, OOC, or upcoming beats.',
         },
     },
 };
