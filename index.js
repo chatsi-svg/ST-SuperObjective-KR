@@ -4187,9 +4187,68 @@ function onShowChatbarIconInput() {
     updateChatbarIconVisibility();
     saveSettingsDebounced();
 }
+let isApplyingPcPopupSize = false;
+let pcPopupResizeObserver = null;
+
+function applySavedPcPopupSize() {
+    const popup = $('#kobj-popup');
+    if (!popup.length) return;
+    const isWideMain = popup.hasClass('is-main-wide') && window.innerWidth >= 860;
+    isApplyingPcPopupSize = true;
+    try {
+        if (!isWideMain) {
+            popup.css({ width: '', height: '' });
+            return;
+        }
+        const saved = extension_settings.objective?.pcPopupSize;
+        if (saved && saved.width >= 720 && saved.height >= 420) {
+            const maxW = Math.floor(window.innerWidth * 0.96);
+            const maxH = Math.floor(window.innerHeight - 24);
+            popup.css({
+                width: `${Math.min(saved.width, maxW)}px`,
+                height: `${Math.min(saved.height, maxH)}px`,
+            });
+        } else {
+            popup.css({ width: '', height: '' });
+        }
+    } finally {
+        setTimeout(() => { isApplyingPcPopupSize = false; }, 50);
+    }
+}
+
+function initPcPopupResizeObserver() {
+    if (pcPopupResizeObserver || typeof ResizeObserver === 'undefined') return;
+    const popupEl = document.getElementById('kobj-popup');
+    if (!popupEl) return;
+
+    let saveTimer = null;
+    pcPopupResizeObserver = new ResizeObserver(() => {
+        if (isApplyingPcPopupSize) return;
+        if (window.innerWidth < 860) return;
+        if (!popupEl.classList.contains('is-main-wide')) return;
+        if (!$('#kobj-popup-overlay').is(':visible')) return;
+        // CSS resize: both로 사용자가 직접 드래그한 경우에만 style.width/height가 설정됨
+        if (!popupEl.style.width && !popupEl.style.height) return;
+
+        const w = Math.round(popupEl.getBoundingClientRect().width);
+        const h = Math.round(popupEl.getBoundingClientRect().height);
+        if (w < 720 || h < 420) return;
+
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(() => {
+            if (!extension_settings.objective) extension_settings.objective = {};
+            extension_settings.objective.pcPopupSize = { width: w, height: h };
+            saveSettingsDebounced();
+        }, 250);
+    });
+    pcPopupResizeObserver.observe(popupEl);
+}
+
 function openSuperDuperPopup() {
     const overlay = $('#kobj-popup-overlay');
     if (overlay.length === 0) return;
+    initPcPopupResizeObserver();
+    applySavedPcPopupSize();
     updateUiTaskList();
     overlay.css('display', 'flex').hide().fadeIn(150);
 }
@@ -4207,6 +4266,7 @@ function toggleSettingsView(forceSettings = null) {
 
     const showSettings = forceSettings !== null ? forceSettings : !settingsView.is(':visible');
     popup.toggleClass('is-main-wide', !showSettings);
+    applySavedPcPopupSize();
     if (showSettings) {
         populateConnectionProfiles();
         mainView.hide();

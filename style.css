@@ -948,8 +948,14 @@
 @media (min-width: 860px) {
     .kobj-popup.is-main-wide {
         width: min(1040px, 92vw);
-        height: calc(100vh - 32px);
-        height: calc(100dvh - 32px);
+        height: min(640px, calc(100vh - 48px));
+        height: min(640px, calc(100dvh - 48px));
+        min-width: 720px;
+        min-height: 420px;
+        max-width: 96vw;
+        max-height: calc(100vh - 24px);
+        max-height: calc(100dvh - 24px);
+        resize: both;
     }
 
     .kobj-popup.is-main-wide .kobj-body {
