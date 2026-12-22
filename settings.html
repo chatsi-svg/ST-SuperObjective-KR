@@ -90,11 +90,21 @@
                     </div>
                 </div>
 
-                <!-- 시나리오 진행률 + 3단 통합 목록 (상시 수정 가능 & 구조 유지 전체 펼치기) -->
+                    <!-- 시나리오 진행률 + 편집 툴바 + 3단 통합 목록 -->
                 <div class="kobj-card kobj-tasks-card">
-                    <!-- 진행률 바 (JS가 #objective-progress-container를 #objective-tasks 앞에 삽입) -->
+                    <!-- 진행률 바 + 편집 토글 -->
+                    <div id="kobj-tasks-toolbar" class="kobj-tasks-toolbar" style="display: none;">
+                        <button id="kobj-edit-mode-btn" class="menu_button kobj-btn kobj-btn-sm" type="button">
+                            <i class="fa-solid fa-pen-to-square"></i>
+                            <span>편집</span>
+                        </button>
+                        <div id="kobj-edit-actions" class="kobj-edit-actions" style="display: none;">
+                            <button id="kobj-merge-selected" class="menu_button kobj-btn kobj-btn-sm" type="button" title="체크한 시나리오들을 하나로 합칩니다">선택 통합</button>
+                            <button id="kobj-delete-selected" class="menu_button kobj-btn kobj-btn-sm kobj-btn-danger" type="button" title="체크한 시나리오들을 삭제합니다">선택 삭제</button>
+                        </div>
+                    </div>
 
-                    <!-- 3단 통합 시나리오 목록 (지난 스토리 / 현재 진행 중 / 이후 스토리) -->
+                    <!-- 3단 통합 시나리오 목록 (지나간 서사 보관함 / 지난 스토리 / 현재 진행 중 / 이후 스토리) -->
                     <div id="objective-tasks" class="kobj-tasks-list"></div>
 
                     <!-- 현재 진행 중 시나리오 하단 판정 바 (JS가 안전하게 detach 후 현재 섹션 아래로 이동) -->
@@ -181,6 +191,16 @@
                                 <input id="kobj-check-msg-count" class="text_pole kobj-num-input" type="number" min="2" max="30" value="6" />
                                 <span class="kobj-hint">유저+AI 메시지 합산 개수 (예: 6 = 최근 3턴 분량)</span>
                             </div>
+                        </div>
+                    </div>
+
+                    <div class="kobj-setting-checkrow">
+                        <label class="checkbox_label">
+                            <input id="kobj-check-include-next" type="checkbox">
+                            <span>판정 시 이후 시나리오 1개도 함께 참고하여 판정</span>
+                        </label>
+                        <div class="kobj-hint" style="margin-top: 3px; padding-left: 22px;">
+                            다음 단계의 전개가 이미 시작된 경우 현재 단계를 자연스럽게 완료로 판단하도록 돕습니다.
                         </div>
                     </div>
 
@@ -297,6 +317,19 @@
                             <input id="kobj-show-chatbar-icon" type="checkbox">
                             <span>채팅 입력창에 아이콘 보이기</span>
                         </label>
+                    </div>
+
+                    <!-- 완료 시나리오 순차적 삭제 -->
+                    <div class="kobj-context-group" style="margin-top: 4px;">
+                        <label class="checkbox_label">
+                            <input id="kobj-auto-prune-completed" type="checkbox">
+                            <span>완료 시나리오 순차적 삭제</span>
+                        </label>
+                        <div class="kobj-context-row">
+                            <label for="kobj-auto-prune-keep">최소 유지 개수:</label>
+                            <input id="kobj-auto-prune-keep" class="text_pole kobj-num-input" type="number" min="1" max="50" value="3" />
+                            <span class="kobj-hint">최소 N개만 남기고 오래된 완료 시나리오부터 자동으로 삭제합니다.</span>
+                        </div>
                     </div>
                 </div>
 

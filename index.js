@@ -215,6 +215,12 @@ const KOBJ_MOOD_PRESETS = [
 ];
 
 let isExpandedAllTasks = false;
+let isGeneratingTasks = false;
+let isGenerationCancelled = false;
+let isEditMode = false;
+let selectedTaskIds = new Set();
+let isArchiveExpanded = false;
+let pendingFocusTaskId = null;
 
 const KOBJ_LENGTH_PROMPTS = {
     short: 'Target Task Count & Pacing: Generate 3 to 5 concise, impactful milestones. Keep the story arc brisk and focused.',
@@ -628,7 +634,13 @@ async function evaluateWithJev() {
     const model = (jev.selectedModels[providerKey] || providerCfg.defaultModels[0]).trim() || providerCfg.defaultModels[0];
     const strictCfg = JEV_STRICTNESS[jev.strictness] || JEV_STRICTNESS.balanced;
     const rawJevPrompt = (objectivePrompts?.jevCheck || jev.prompt || strictCfg.instructions).trim() || strictCfg.instructions;
-    const instructions = substituteParamsPrompts(rawJevPrompt, true);
+    let instructions = substituteParamsPrompts(rawJevPrompt, true);
+    if (extension_settings.objective?.checkIncludeNext) {
+        const nextDesc = getNextUpcomingTaskDescription();
+        if (nextDesc) {
+            instructions += ` Next planned beat (for boundary context only): [${nextDesc}]. Use this boundary to judge whether the story has already resolved and moved past [${currentTask?.description || ''}] toward the next beat.`;
+        }
+    }
     const recentChat = getRecentChatContextText(getCheckMsgCount()) || 'No conversation yet.';
     const questions = {
         completed: {
@@ -870,105 +882,189 @@ async function callModelWithProfileOrDefault(prompt, mode = 'gen') {
     return baseText;
 }
 
-// Call Quiet Generate to create task list using character context, then convert to tasks. Should not be called much.
-async function generateTasks() {
-    const isSubMode = Boolean(currentObjective && currentObjective.parentId !== '');
-    const baseTemplate = isSubMode
-        ? (objectivePrompts.createSubTask || defaultPrompts.createSubTask)
-        : objectivePrompts.createTask;
-    const prompt = substituteParamsPrompts(baseTemplate, false) + buildGenRefPromptSuffix(isSubMode);
-    console.log('Generating tasks for objective with prompt');
-    toastr.info('목표에 맞는 시나리오를 생성하고 있습니다...', '잠시만 기다려주세요');
-    const taskResponse = await callModelWithProfileOrDefault(prompt, 'gen');
-
-    // Clear all existing objective tasks when generating
-    currentObjective.children = [];
-    const numberedListPattern = /^\d+\./;
-
-    // Track the first task we add
-    let firstTask = null;
-
-    // Create tasks from generated task list
-    for (const task of taskResponse.split('\n').map(x => x.trim())) {
-        if (task.match(numberedListPattern) != null) {
-            const newTask = currentObjective.addTask(task.replace(numberedListPattern, '').trim());
-            if (!firstTask) {
-                firstTask = newTask;
+function getNextUpcomingTaskDescription() {
+    if (!currentTask || !currentTask.id || !taskTree) return '';
+    const parent = getTaskById(currentTask.parentId);
+    if (parent && Array.isArray(parent.children)) {
+        const idx = parent.children.findIndex(t => t.id === currentTask.id);
+        if (idx !== -1) {
+            for (let i = idx + 1; i < parent.children.length; i++) {
+                if (!parent.children[i].completed && parent.children[i].description) {
+                    return parent.children[i].description;
+                }
             }
         }
     }
-    updateUiTaskList();
+    const allIncomplete = getAllIncompleteTasks(taskTree);
+    const next = allIncomplete.find(t => t.id !== currentTask.id && t.description);
+    return next ? next.description : '';
+}
 
-    // Find and highlight the first task
-    if (firstTask) {
-        setCurrentTask(firstTask.id);
+function pruneCompletedTasksIfNeeded() {
+    if (!extension_settings.objective?.autoPruneCompleted || !taskTree || !Array.isArray(taskTree.children)) {
+        return;
+    }
+    const keepCount = Math.max(1, parseInt(String(extension_settings.objective?.autoPruneKeepCount || 3), 10) || 3);
+    const completedRoot = taskTree.children.filter(t => t.completed);
+    if (completedRoot.length <= keepCount) return;
+
+    const toRemoveCount = completedRoot.length - keepCount;
+    const removeIds = new Set(completedRoot.slice(0, toRemoveCount).map(t => t.id));
+    taskTree.children = taskTree.children.filter(t => !removeIds.has(t.id));
+    recentlyCompletedTasks = recentlyCompletedTasks.filter(t => !removeIds.has(t.id));
+    if (currentObjective && currentObjective !== taskTree && removeIds.has(currentObjective.id)) {
+        currentObjective = taskTree;
+    }
+    updateCompletedTasksCount();
+}
+
+function setGeneratingUiState(generating) {
+    isGeneratingTasks = generating;
+    const isSubMode = Boolean(currentObjective && currentObjective.parentId !== '');
+    if (generating) {
+        $('#objective-generate').val('생성 취소');
+        $('#objective-generate-more').val('생성 취소');
     } else {
-        setCurrentTask();
+        $('#objective-generate').val(isSubMode ? '하위 시나리오 자동 생성' : '시나리오 자동 생성');
+        $('#objective-generate-more').val(isSubMode ? '하위 시나리오 추가 생성' : '시나리오 추가 생성');
+    }
+}
+
+// Call Quiet Generate to create task list using character context, then convert to tasks. Should not be called much.
+async function generateTasks() {
+    if (isGeneratingTasks) {
+        isGenerationCancelled = true;
+        setGeneratingUiState(false);
+        toastr.info('시나리오 생성이 취소되었습니다.');
+        return;
     }
 
-    console.info(`Response for Objective: '${currentObjective.description}' was \n'${taskResponse}', \nwhich created tasks \n${JSON.stringify(currentObjective.children.map(v => { return v.toSaveState(); }), null, 2)} `);
-    toastr.success(`${currentObjective.children.length}개의 시나리오를 생성했습니다.`, '완료!');
+    isGenerationCancelled = false;
+    setGeneratingUiState(true);
+    try {
+        const isSubMode = Boolean(currentObjective && currentObjective.parentId !== '');
+        const baseTemplate = isSubMode
+            ? (objectivePrompts.createSubTask || defaultPrompts.createSubTask)
+            : objectivePrompts.createTask;
+        const prompt = substituteParamsPrompts(baseTemplate, false) + buildGenRefPromptSuffix(isSubMode);
+        console.log('Generating tasks for objective with prompt');
+        toastr.info('목표에 맞는 시나리오를 생성하고 있습니다...', '잠시만 기다려주세요');
+        const taskResponse = await callModelWithProfileOrDefault(prompt, 'gen');
+
+        if (isGenerationCancelled) {
+            return;
+        }
+
+        // Clear all existing objective tasks when generating
+        currentObjective.children = [];
+        const numberedListPattern = /^\d+\./;
+
+        // Track the first task we add
+        let firstTask = null;
+
+        // Create tasks from generated task list
+        for (const task of taskResponse.split('\n').map(x => x.trim())) {
+            if (task.match(numberedListPattern) != null) {
+                const newTask = currentObjective.addTask(task.replace(numberedListPattern, '').trim());
+                if (!firstTask) {
+                    firstTask = newTask;
+                }
+            }
+        }
+        updateUiTaskList();
+
+        // Find and highlight the first task
+        if (firstTask) {
+            setCurrentTask(firstTask.id);
+        } else {
+            setCurrentTask();
+        }
+
+        console.info(`Response for Objective: '${currentObjective.description}' was \n'${taskResponse}', \nwhich created tasks \n${JSON.stringify(currentObjective.children.map(v => { return v.toSaveState(); }), null, 2)} `);
+        toastr.success(`${currentObjective.children.length}개의 시나리오를 생성했습니다.`, '완료!');
+    } finally {
+        isGenerationCancelled = false;
+        setGeneratingUiState(false);
+    }
 }
 
 // Generate additional tasks without clearing existing ones
 async function generateAdditionalTasks() {
+    if (isGeneratingTasks) {
+        isGenerationCancelled = true;
+        setGeneratingUiState(false);
+        toastr.info('시나리오 추가 생성이 취소되었습니다.');
+        return;
+    }
+
     // If there are no existing tasks, just use the regular generate function
     if (!currentObjective || currentObjective.children.length === 0) {
         return generateTasks();
     }
 
-    // Create a list of existing tasks for the prompt
-    let existingTasksText = currentObjective.children.map((task, index) =>
-        `${index + 1}. ${task.description}`).join('\n');
+    isGenerationCancelled = false;
+    setGeneratingUiState(true);
+    try {
+        // Create a list of existing tasks for the prompt
+        let existingTasksText = currentObjective.children.map((task, index) =>
+            `${index + 1}. ${task.description}`).join('\n');
 
-    // Use the additionalTasks prompt with the existing tasks inserted
-    let additionalPrompt = objectivePrompts.additionalTasks || defaultPrompts.additionalTasks;
-    additionalPrompt = additionalPrompt.replace(/{{existingTasks}}/gi, existingTasksText);
+        // Use the additionalTasks prompt with the existing tasks inserted
+        let additionalPrompt = objectivePrompts.additionalTasks || defaultPrompts.additionalTasks;
+        additionalPrompt = additionalPrompt.replace(/{{existingTasks}}/gi, existingTasksText);
 
-    // Make sure objective is replaced before calling substituteParamsPrompts
-    additionalPrompt = additionalPrompt.replace(/{{objective}}/gi, currentObjective?.description ?? '');
+        // Make sure objective is replaced before calling substituteParamsPrompts
+        additionalPrompt = additionalPrompt.replace(/{{objective}}/gi, currentObjective?.description ?? '');
 
-    const isSubMode = Boolean(currentObjective && currentObjective.parentId !== '');
-    additionalPrompt = substituteParamsPrompts(additionalPrompt, false) + buildGenRefPromptSuffix(isSubMode);
+        const isSubMode = Boolean(currentObjective && currentObjective.parentId !== '');
+        additionalPrompt = substituteParamsPrompts(additionalPrompt, false) + buildGenRefPromptSuffix(isSubMode);
 
-    console.log('Generating additional tasks for objective');
-    toastr.info('추가 시나리오를 생성하고 있습니다...', '잠시만 기다려주세요');
+        console.log('Generating additional tasks for objective');
+        toastr.info('추가 시나리오를 생성하고 있습니다...', '잠시만 기다려주세요');
 
-    const taskResponse = await callModelWithProfileOrDefault(additionalPrompt, 'gen');
-    const initialTaskCount = currentObjective.children.length;
-    const numberedListPattern = /^\d+\./;
+        const taskResponse = await callModelWithProfileOrDefault(additionalPrompt, 'gen');
+        if (isGenerationCancelled) {
+            return;
+        }
 
-    // Track the first new task we add
-    let firstNewTask = null;
+        const initialTaskCount = currentObjective.children.length;
+        const numberedListPattern = /^\d+\./;
 
-    // Add new tasks to the existing list
-    for (const task of taskResponse.split('\n').map(x => x.trim())) {
-        if (task.match(numberedListPattern) != null) {
-            const newTask = currentObjective.addTask(task.replace(numberedListPattern, '').trim());
-            if (!firstNewTask) {
-                firstNewTask = newTask;
+        // Track the first new task we add
+        let firstNewTask = null;
+
+        // Add new tasks to the existing list
+        for (const task of taskResponse.split('\n').map(x => x.trim())) {
+            if (task.match(numberedListPattern) != null) {
+                const newTask = currentObjective.addTask(task.replace(numberedListPattern, '').trim());
+                if (!firstNewTask) {
+                    firstNewTask = newTask;
+                }
             }
         }
-    }
 
-    const newTaskCount = currentObjective.children.length - initialTaskCount;
-    updateUiTaskList();
+        const newTaskCount = currentObjective.children.length - initialTaskCount;
+        updateUiTaskList();
 
-    // If new tasks were added, highlight the first new task
-    if (newTaskCount > 0 && firstNewTask) {
-        setCurrentTask(firstNewTask.id);
-    } else {
-        // Otherwise find the first incomplete task
-        const nextTask = getNextIncompleteTaskRecurse(taskTree);
-        if (nextTask) {
-            setCurrentTask(nextTask.id);
+        // If new tasks were added, highlight the first new task
+        if (newTaskCount > 0 && firstNewTask) {
+            setCurrentTask(firstNewTask.id);
         } else {
-            setCurrentTask();
+            // Otherwise find the first incomplete task
+            const nextTask = getNextIncompleteTaskRecurse(taskTree);
+            if (nextTask) {
+                setCurrentTask(nextTask.id);
+            } else {
+                setCurrentTask();
+            }
         }
-    }
 
-    console.info(`Generated ${newTaskCount} additional tasks for objective: '${currentObjective.description}'`);
-    toastr.success(`${newTaskCount}개의 추가 시나리오를 생성했습니다.`, '완료!');
+        console.info(`Generated ${newTaskCount} additional tasks for objective: '${currentObjective.description}'`);
+        toastr.success(`${newTaskCount}개의 추가 시나리오를 생성했습니다.`, '완료!');
+    } finally {
+        isGenerationCancelled = false;
+        setGeneratingUiState(false);
+    }
 }
 
 async function markTaskCompleted() {
@@ -1064,7 +1160,13 @@ async function checkTaskCompleted() {
 
     // At this point either there's no duration requirement or the requirement has been met
     // Generate the prompt and get response
-    const prompt = substituteParamsPrompts(objectivePrompts.checkTaskCompleted, false);
+    let prompt = substituteParamsPrompts(objectivePrompts.checkTaskCompleted, false);
+    if (extension_settings.objective?.checkIncludeNext) {
+        const nextDesc = getNextUpcomingTaskDescription();
+        if (nextDesc) {
+            prompt += `\nNext planned beat (for boundary context only): [${nextDesc}]. Use this boundary to judge whether the story has already resolved and moved past [${currentTask?.description || ''}] toward the next beat.`;
+        }
+    }
     const taskResponse = (await callModelWithProfileOrDefault(prompt, 'check')).toLowerCase();
 
     // Clear the "checking" toast
@@ -1166,6 +1268,18 @@ function setCurrentTask(taskId = null, skipSave = false) {
 
     // Don't just check for a current task, check if it has data
     const description = currentTask.description || null;
+    if (chat_metadata.objective?.injectionPaused) {
+        context.setExtensionPrompt(MODULE_NAME, '', extension_prompt_types.NONE, 0);
+        if (description) {
+            $('.objective-task').removeClass('objective-task-highlight');
+            $(`#objective-task-description-${currentTask.id}`).addClass('objective-task-highlight');
+        }
+        if (!skipSave) {
+            saveState();
+        }
+        return;
+    }
+
     if (description) {
         // If this is a different task than before, reset the elapsed messages counter
         if (previousTaskId !== currentTask.id) {
@@ -1389,6 +1503,9 @@ class ObjectiveTask {
 
         this.checkParentComplete();
 
+        // 완료 시나리오 순차적 삭제 (최소 유지 개수 초과 시 오래된 완료부터 정리)
+        pruneCompletedTasksIfNeeded();
+
         // Find the next task to highlight
         const nextTask = getNextIncompleteTaskRecurse(taskTree);
         if (nextTask) {
@@ -1410,23 +1527,25 @@ class ObjectiveTask {
         const branchTitle = hasChildren ? '하위 시나리오 편집창 열기' : '하위 시나리오 생성하기';
         const subPrefixHtml = isSubMode ? '<span class="kobj-sub-prefix" title="하위 시나리오">ㄴ</span>' : '';
         const subToggleHtml = hasChildren
-            ? `<button id="objective-task-subtoggle-${this.id}" type="button" class="kobj-sub-toggle" title="하위 시나리오 목록 펼치기/접기"><i class="fa-solid fa-chevron-right"></i><span>${this.children.length}</span></button>`
+            ? `<button id="objective-task-subtoggle-${this.id}" type="button" class="kobj-sub-toggle" title="하위 시나리오 목록 접기/펼치기"><i class="fa-solid fa-chevron-down"></i><span>${this.children.length}</span></button>`
             : '';
+        const isSelected = selectedTaskIds.has(this.id);
 
         const template = `
         <div id="objective-task-item-${this.id}" class="objective-task-item${this.completed ? ' kobj-task-completed' : ''}">
             <div id="objective-task-label-${this.id}" class="flex1 checkbox_label alignItemsCenter">
                 <div id="objective-task-drag-${this.id}" class="objective-task-button fa-solid fa-grip-vertical fa-fw fa-lg" title="드래그하여 순서 변경"></div>
                 ${subPrefixHtml}
-                <input id="objective-task-complete-${this.id}" type="checkbox" ${this.completed ? 'checked' : ''}>
+                <input id="objective-task-select-${this.id}" class="kobj-select-checkbox" type="checkbox" title="선택 (통합/삭제용)" ${isSelected ? 'checked' : ''}>
                 <span id="objective-task-description-${this.id}" class="text_pole objective-task" contenteditable="true">${this.description}</span>
                 ${subToggleHtml}
+                <div id="objective-task-complete-btn-${this.id}" class="objective-task-button fa-solid ${this.completed ? 'fa-circle-check' : 'fa-check'} fa-fw fa-lg" title="${this.completed ? '완료 취소' : '시나리오 완료'}"></div>
                 <div id="objective-task-delete-${this.id}" class="objective-task-button fa-solid fa-xmark fa-fw fa-lg" title="시나리오 삭제"></div>
                 <div id="objective-task-add-${this.id}" class="objective-task-button fa-solid fa-plus fa-fw fa-lg" title="아래에 시나리오 추가"></div>
                 <div id="objective-task-add-branch-${this.id}" class="objective-task-button fa-solid fa-code-fork fa-fw fa-lg" title="${branchTitle}"></div>
                 <div id="objective-task-duration-${this.id}" class="objective-task-button fa-solid fa-clock fa-fw fa-lg" title="최소 유지 턴 수 설정"></div>
             </div>
-            ${hasChildren ? `<div id="objective-task-sublist-${this.id}" class="kobj-subtasks-preview" style="display: none;"></div>` : ''}
+            ${hasChildren ? `<div id="objective-task-sublist-${this.id}" class="kobj-subtasks-preview"></div>` : ''}
         </div>
         `;
 
@@ -1457,7 +1576,8 @@ class ObjectiveTask {
             });
         }
 
-        this.completedCheckbox = $(`#objective-task-complete-${this.id}`);
+        this.selectCheckbox = $(`#objective-task-select-${this.id}`);
+        this.completeButton = $(`#objective-task-complete-btn-${this.id}`);
         this.descriptionSpan = $(`#objective-task-description-${this.id}`);
         this.addButton = $(`#objective-task-add-${this.id}`);
         this.deleteButton = $(`#objective-task-delete-${this.id}`);
@@ -1488,8 +1608,15 @@ class ObjectiveTask {
         }
 
         // Add event listeners and set properties
-        $(`#objective-task-complete-${this.id}`).prop('checked', this.completed);
-        $(`#objective-task-complete-${this.id}`).on('click', () => (this.onCompleteClick()));
+        this.selectCheckbox.on('change', () => {
+            if (this.selectCheckbox.prop('checked')) {
+                selectedTaskIds.add(this.id);
+            } else {
+                selectedTaskIds.delete(this.id);
+            }
+            updateEditToolbarVisibility();
+        });
+        this.completeButton.on('click', () => (this.onCompleteClick()));
         $(`#objective-task-description-${this.id}`).on('keyup', () => (this.onDescriptionUpdate()));
         $(`#objective-task-description-${this.id}`).on('focusout', () => (this.onDescriptionFocusout()));
         $(`#objective-task-delete-${this.id}`).on('click', () => (this.onDeleteClick()));
@@ -1530,7 +1657,7 @@ class ObjectiveTask {
     }
     onCompleteClick() {
         const wasCompleted = this.completed;
-        this.complete(this.completedCheckbox.prop('checked'));
+        this.complete(!wasCompleted);
 
         // If task was just marked as completed, add to recently completed tasks
         if (!wasCompleted && this.completed) {
@@ -1574,6 +1701,7 @@ class ObjectiveTask {
         }
 
         this.checkParentComplete();
+        pruneCompletedTasksIfNeeded();
         updateUiTaskList();
     }
 
@@ -1625,7 +1753,8 @@ class ObjectiveTask {
 
     onAddClick() {
         const addAtIndex = this.getIndex() + 1;
-        currentObjective.addTask('New Task', addAtIndex);
+        const newTask = currentObjective.addTask('New Task', addAtIndex);
+        pendingFocusTaskId = newTask.id;
         updateUiTaskList();
         saveState();
     }
@@ -2237,6 +2366,22 @@ function resetState() {
 }
 
 //
+function saveGlobalDefaultPrefs() {
+    if (!extension_settings.objective) extension_settings.objective = {};
+    extension_settings.objective.defaultPrefs = {
+        checkFrequency: $('#objective-check-frequency').val(),
+        chatDepth: $('#objective-chat-depth').val(),
+        swipesDecrement: $('#objective-swipes-decrement').prop('checked'),
+        injectionFrequency: $('#objective-injection-frequency').val(),
+        promptRole: chat_metadata.objective?.promptRole ?? extension_prompt_roles.SYSTEM,
+        showCompletedTasks: $('#objective-show-completed').prop('checked'),
+        completedTasksCount: $('#objective-completed-count').val(),
+        showUpcomingTasks: $('#objective-show-upcoming').prop('checked'),
+        upcomingTasksCount: $('#objective-upcoming-count').val(),
+    };
+    saveSettingsDebounced();
+}
+
 function saveState() {
     const context = getContext();
 
@@ -2252,6 +2397,8 @@ function saveState() {
         hideTasks: $('#objective-hide-tasks').prop('checked'),
         swipesDecrement: $('#objective-swipes-decrement').prop('checked'),
         injectionFrequency: $('#objective-injection-frequency').val(),
+        promptRole: chat_metadata.objective?.promptRole ?? extension_prompt_roles.SYSTEM,
+        injectionPaused: Boolean(chat_metadata.objective?.injectionPaused),
         showCompletedTasks: $('#objective-show-completed').prop('checked'),
         completedTasksCount: $('#objective-completed-count').val(),
         recentlyCompletedTasks: recentlyCompletedTasks,
@@ -2264,6 +2411,7 @@ function saveState() {
         statistics: chat_metadata.objective.statistics
     };
 
+    saveGlobalDefaultPrefs();
     saveMetadataDebounced();
 }
 
@@ -2282,7 +2430,93 @@ function debugObjectiveExtension() {
 globalThis.debugObjectiveExtension = debugObjectiveExtension;
 
 
-// Populate UI task list (통합 3단 구조: 지난 스토리 / 현재 진행 중 / 이후 스토리)
+function updateEditToolbarVisibility() {
+    const toolbar = $('#kobj-tasks-toolbar');
+    const actions = $('#kobj-edit-actions');
+    const editBtn = $('#kobj-edit-mode-btn');
+    const hasTasks = Boolean(currentObjective && currentObjective.children && currentObjective.children.length > 0);
+    toolbar.toggle(hasTasks);
+    editBtn.toggleClass('is-active', isEditMode);
+    const showActions = isEditMode || selectedTaskIds.size > 0;
+    actions.toggle(showActions);
+}
+
+function mergeSelectedTasks() {
+    if (!currentObjective || !currentObjective.children) return;
+    const selected = currentObjective.children.filter(t => selectedTaskIds.has(t.id));
+    if (selected.length < 2) {
+        toastr.warning('통합하려면 2개 이상의 시나리오를 선택하세요.');
+        return;
+    }
+
+    const mergedText = selected.map(t => (t.description || '').trim()).filter(Boolean).join(' / ');
+    const first = selected[0];
+    first.description = mergedText;
+
+    const mergedChildren = [];
+    for (const t of selected) {
+        if (t.children && t.children.length > 0) {
+            for (const c of t.children) {
+                c.parentId = first.id;
+                mergedChildren.push(c);
+            }
+        }
+    }
+    first.children = mergedChildren;
+
+    const removeSet = new Set(selected.slice(1).map(t => t.id));
+    currentObjective.children = currentObjective.children.filter(t => !removeSet.has(t.id));
+    recentlyCompletedTasks = recentlyCompletedTasks.filter(t => !removeSet.has(t.id));
+    selectedTaskIds.clear();
+    isEditMode = false;
+
+    setCurrentTask();
+    updateUiTaskList();
+    saveState();
+    toastr.success(`${selected.length}개의 시나리오를 하나로 통합했습니다.`);
+}
+
+async function deleteSelectedTasks() {
+    if (!currentObjective || !currentObjective.children) return;
+    const selected = currentObjective.children.filter(t => selectedTaskIds.has(t.id));
+    if (selected.length === 0) {
+        toastr.warning('삭제할 시나리오를 먼저 선택하세요.');
+        return;
+    }
+
+    const ok = await Popup.show.confirm(`선택한 ${selected.length}개의 시나리오를 삭제할까요?`, null);
+    if (!ok) return;
+
+    const removeSet = new Set(selected.map(t => t.id));
+    currentObjective.children = currentObjective.children.filter(t => !removeSet.has(t.id));
+    recentlyCompletedTasks = recentlyCompletedTasks.filter(t => !removeSet.has(t.id));
+    selectedTaskIds.clear();
+    isEditMode = false;
+
+    setCurrentTask();
+    updateUiTaskList();
+    updateUpcomingTasks();
+    updateCompletedTasksCount();
+    saveState();
+    toastr.success(`${selected.length}개의 시나리오를 삭제했습니다.`);
+}
+
+function focusTaskForTyping(taskId) {
+    if (taskId == null) return;
+    const span = $(`#objective-task-description-${taskId}`);
+    if (span.length === 0) return;
+    const el = span[0];
+    el.focus();
+    try {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+    } catch { /* ignore selection error */ }
+}
+
+// Populate UI task list (지나간 서사 보관함 / 지난 스토리 / 현재 진행 중 / 이후 스토리)
 function updateUiTaskList() {
     // 중요: #objective-tasks를 비우기 전에 #kobj-active-check-bar를 안전하게 분리해 DOM 소실 방지
     const checkBar = $('#kobj-active-check-bar').detach();
@@ -2299,20 +2533,22 @@ function updateUiTaskList() {
         $('#objective-parent').show();
         $('#kobj-length-row').hide();
         $('#kobj-objective-label').text('선택한 상위 시나리오 (이 항목의 하위 시나리오 생성·편집)');
-        $('#objective-generate').val('하위 시나리오 자동 생성');
-        $('#objective-generate-more').val('하위 시나리오 추가 생성');
+        $('#objective-generate').val(isGeneratingTasks ? '생성 취소' : '하위 시나리오 자동 생성');
+        $('#objective-generate-more').val(isGeneratingTasks ? '생성 취소' : '하위 시나리오 추가 생성');
     } else {
         $('#objective-parent').hide();
         $('#kobj-length-row').show();
         $('#kobj-objective-label').text('최종 목표');
-        $('#objective-generate').val('시나리오 자동 생성');
-        $('#objective-generate-more').val('시나리오 추가 생성');
+        $('#objective-generate').val(isGeneratingTasks ? '생성 취소' : '시나리오 자동 생성');
+        $('#objective-generate-more').val(isGeneratingTasks ? '생성 취소' : '시나리오 추가 생성');
     }
 
     // Show the objective text in the text area
     $('#objective-text').val(currentObjective ? currentObjective.description : '');
 
     const children = currentObjective?.children || [];
+    updateEditToolbarVisibility();
+
     if (children.length > 0) {
         $('#objective-generate-more').show();
 
@@ -2329,7 +2565,7 @@ function updateUiTaskList() {
             setCurrentTask(activeTask.id, true);
         }
 
-        // 순서 유지하며 3개 구간 분류
+        // 순서 유지하며 분류
         const pastTasks = [];
         const upcomingTasksList = [];
         for (let i = 0; i < children.length; i++) {
@@ -2341,12 +2577,26 @@ function updateUiTaskList() {
             }
         }
 
-        const pastToShow = isExpandedAllTasks ? pastTasks : (pastTasks.length > 0 ? [pastTasks[pastTasks.length - 1]] : []);
+        // 지나간 서사 보관함 (가장 최근 1개 제외한 오래된 완료 항목들, 항상 접힘 유지 + 별도 펼치기)
+        const archivedTasks = pastTasks.length > 1 ? pastTasks.slice(0, -1) : [];
+        const latestPastTasks = pastTasks.length > 0 ? [pastTasks[pastTasks.length - 1]] : [];
         const upcomingToShow = isExpandedAllTasks ? upcomingTasksList : (upcomingTasksList.length > 0 ? [upcomingTasksList[0]] : []);
 
-        tasksEl.append(`
+        const archiveSectionHtml = archivedTasks.length > 0 ? `
             <div class="kobj-summary-section">
-                <div class="kobj-summary-label">지난 스토리${pastTasks.length > 0 ? ` (${pastTasks.length})` : ''}</div>
+                <button id="kobj-archive-toggle" type="button" class="kobj-archive-toggle">
+                    <i class="fa-solid ${isArchiveExpanded ? 'fa-chevron-down' : 'fa-chevron-right'}"></i>
+                    <span>지나간 서사 보관함 (${archivedTasks.length}개)</span>
+                </button>
+                <div id="kobj-sec-archive" class="kobj-archive-list" style="${isArchiveExpanded ? '' : 'display: none;'}"></div>
+            </div>
+            <hr class="kobj-soft-divider">
+        ` : '';
+
+        tasksEl.append(`
+            ${archiveSectionHtml}
+            <div class="kobj-summary-section">
+                <div class="kobj-summary-label">지난 스토리</div>
                 <div id="kobj-sec-past" class="kobj-section-items"></div>
             </div>
             <hr class="kobj-soft-divider">
@@ -2361,12 +2611,24 @@ function updateUiTaskList() {
             </div>
         `);
 
+        if (archivedTasks.length > 0) {
+            const archiveContainer = $('#kobj-sec-archive');
+            for (const t of archivedTasks) t.addUiElement(archiveContainer);
+            $('#kobj-archive-toggle').on('click', () => {
+                isArchiveExpanded = !isArchiveExpanded;
+                archiveContainer.toggle(isArchiveExpanded);
+                $('#kobj-archive-toggle i')
+                    .toggleClass('fa-chevron-right', !isArchiveExpanded)
+                    .toggleClass('fa-chevron-down', isArchiveExpanded);
+            });
+        }
+
         const pastContainer = $('#kobj-sec-past');
         const currentContainer = $('#kobj-sec-current');
         const upcomingContainer = $('#kobj-sec-upcoming');
 
-        if (pastToShow.length > 0) {
-            for (const t of pastToShow) t.addUiElement(pastContainer);
+        if (latestPastTasks.length > 0) {
+            for (const t of latestPastTasks) t.addUiElement(pastContainer);
         } else {
             pastContainer.append('<div class="kobj-summary-empty">없음</div>');
         }
@@ -2384,11 +2646,11 @@ function updateUiTaskList() {
             upcomingContainer.append('<div class="kobj-summary-empty">없음</div>');
         }
 
-        // 전체 펼치기 / 요약 보기 토글 버튼 (항목이 2개 이상이면 표시)
-        if (children.length > 1) {
+        // 전체 펼치기 / 요약 보기 토글 버튼 (이후 스토리가 2개 이상이거나 접을 항목이 있을 때)
+        if (upcomingTasksList.length > 1) {
             toggleBtn.show();
             $('#kobj-toggle-all-label').text(
-                isExpandedAllTasks ? `요약 보기 (전체 ${children.length}개)` : `전체 시나리오 펼치기 (${children.length}개)`
+                isExpandedAllTasks ? `요약 보기 (이후 ${upcomingTasksList.length}개)` : `이후 시나리오 전체 펼치기 (${upcomingTasksList.length}개)`
             );
             $('#kobj-toggle-all-icon')
                 .toggleClass('fa-chevron-down', !isExpandedAllTasks)
@@ -2407,6 +2669,7 @@ function updateUiTaskList() {
         `);
         $('#objective-task-add-first').on('click', () => {
             const newTask = currentObjective.addTask('New Task');
+            pendingFocusTaskId = newTask.id;
             updateUiTaskList();
             setCurrentTask(newTask.id);
         });
@@ -2424,6 +2687,13 @@ function updateUiTaskList() {
     // 번역 보기가 켜져 있다면 목록 갱신 후에도 번역 표시 유지
     if (isTranslatedView) {
         applyTranslationView();
+    }
+
+    // + 새 시나리오 추가 직후 바로 타이핑 가능하도록 포커스
+    if (pendingFocusTaskId !== null) {
+        const targetId = pendingFocusTaskId;
+        pendingFocusTaskId = null;
+        setTimeout(() => focusTaskForTyping(targetId), 0);
     }
 }
 
@@ -2630,7 +2900,17 @@ function loadSettings() {
     }
 
     if (!('objective' in chat_metadata)) {
-        Object.assign(chat_metadata, { objective: defaultSettings });
+        const globalPrefs = extension_settings.objective?.defaultPrefs || {};
+        Object.assign(chat_metadata, {
+            objective: {
+                ...defaultSettings,
+                ...globalPrefs,
+                statistics: { ...defaultSettings.statistics },
+                completionHistory: [],
+                recentlyCompletedTasks: [],
+                upcomingTasks: [],
+            }
+        });
     }
 
     // Migrate legacy flat objective to new objectiveTree and currentObjective
@@ -2772,6 +3052,9 @@ function loadSettings() {
     $('#kobj-show-chatbar-icon').prop('checked', extension_settings.objective.showChatbarIcon);
     updateChatbarIconVisibility();
     applyFontScale();
+    $('#kobj-check-include-next').prop('checked', !!extension_settings.objective?.checkIncludeNext);
+    $('#kobj-auto-prune-completed').prop('checked', !!extension_settings.objective?.autoPruneCompleted);
+    $('#kobj-auto-prune-keep').val(extension_settings.objective?.autoPruneKeepCount ?? 3);
     populateConnectionProfiles();
     renderGenRefChips();
 
@@ -2822,17 +3105,39 @@ function updateChatbarBadge() {
     const btn = $('#kobj-chatbar-btn');
     if (badge.length === 0) return;
 
+    const isPaused = Boolean(chat_metadata.objective?.injectionPaused);
+    badge.toggleClass('is-paused', isPaused);
+
     const rootTasks = taskTree?.children || [];
     const total = rootTasks.length;
     if (total === 0) {
-        badge.hide().text('');
-        btn.attr('title', '시나리오달성기');
+        if (isPaused) {
+            badge.text('중지').show();
+            btn.attr('title', '시나리오달성기 (주입 멈춤)');
+        } else {
+            badge.hide().text('');
+            btn.attr('title', '시나리오달성기');
+        }
         return;
     }
 
     const completed = rootTasks.filter(t => t.completed).length;
-    badge.text(`${completed}/${total}`).show();
-    btn.attr('title', `시나리오달성기 (${completed}/${total} 완료)`);
+    badge.text(isPaused ? `${completed}/${total}·중지` : `${completed}/${total}`).show();
+    btn.attr('title', `시나리오달성기 (${completed}/${total} 완료${isPaused ? ' · 주입 멈춤' : ''})`);
+}
+
+function toggleInjectionPaused() {
+    if (!chat_metadata.objective) return;
+    const nextPaused = !chat_metadata.objective.injectionPaused;
+    chat_metadata.objective.injectionPaused = nextPaused;
+    setCurrentTask(null, true);
+    saveState();
+    updateChatbarBadge();
+    if (nextPaused) {
+        toastr.info('시나리오 주입을 멈췄습니다. (자유 진행 모드)', '주입 멈춤');
+    } else {
+        toastr.success('시나리오 주입을 다시 시작합니다.', '주입 재개');
+    }
 }
 
 function goToPreviousTask() {
@@ -2895,6 +3200,7 @@ function toggleQuickPopover(e) {
                     <button id="kobj-quick-check" class="kobj-quick-action-btn" type="button" title="지금 바로 AI/Jev 완료 판정을 실행합니다">✓ 판정</button>
                     <button id="kobj-quick-next" class="kobj-quick-action-btn" type="button" title="현재 시나리오를 완료하고 다음 시나리오로 넘어갑니다">다음 ▶</button>
                 </div>
+                <button id="kobj-quick-pause" class="kobj-quick-pause-btn" type="button" title="시나리오 주입을 일시정지하고 자유 진행합니다">⏸ 주입 멈춤</button>
             </div>
         `);
         $('body').append(pop);
@@ -2915,12 +3221,22 @@ function toggleQuickPopover(e) {
             closeQuickPopover();
             markTaskCompleted();
         });
+        $('#kobj-quick-pause').on('click', () => {
+            closeQuickPopover();
+            toggleInjectionPaused();
+        });
     }
 
     if (pop.is(':visible')) {
         closeQuickPopover();
         return;
     }
+
+    // 주입 멈춤 버튼 상태 동기화
+    const isPaused = Boolean(chat_metadata.objective?.injectionPaused);
+    $('#kobj-quick-pause')
+        .toggleClass('is-paused', isPaused)
+        .text(isPaused ? '▶ 주입 재개 (현재 멈춤)' : '⏸ 주입 멈춤');
 
     // 현재 진행 스토리 구글 번역 표시 업데이트
     const curDesc = currentTask && currentTask.description ? currentTask.description.trim() : '';
@@ -4122,6 +4438,31 @@ jQuery(async () => {
         extension_settings.objective.checkMsgCount = (!isNaN(val) && val >= 2 && val <= 30) ? val : 6;
         saveSettingsDebounced();
     });
+    $(document).on('change', '#kobj-check-include-next', function () {
+        extension_settings.objective.checkIncludeNext = $(this).prop('checked');
+        saveSettingsDebounced();
+    });
+    $(document).on('change', '#kobj-auto-prune-completed', function () {
+        extension_settings.objective.autoPruneCompleted = $(this).prop('checked');
+        saveSettingsDebounced();
+        if (extension_settings.objective.autoPruneCompleted) {
+            pruneCompletedTasksIfNeeded();
+            updateUiTaskList();
+            saveState();
+        }
+    });
+    $(document).on('input', '#kobj-auto-prune-keep', function () {
+        const val = parseInt(String($(this).val()), 10);
+        extension_settings.objective.autoPruneKeepCount = (!isNaN(val) && val >= 1 && val <= 50) ? val : 3;
+        saveSettingsDebounced();
+    });
+    $(document).on('click', '#kobj-edit-mode-btn', function () {
+        isEditMode = !isEditMode;
+        if (!isEditMode) selectedTaskIds.clear();
+        updateUiTaskList();
+    });
+    $(document).on('click', '#kobj-merge-selected', mergeSelectedTasks);
+    $(document).on('click', '#kobj-delete-selected', deleteSelectedTasks);
     $(document).on('click', '#kobj-length-chips .kobj-chip', function () {
         const refs = ensureGenRefSettings();
         refs.lengthMode = String($(this).attr('data-length') || 'medium');
@@ -4265,6 +4606,9 @@ jQuery(async () => {
     });
     eventSource.on(event_types.MESSAGE_RECEIVED, () => {
         if (currentChatId == undefined || jQuery.isEmptyObject(currentTask)) {
+            return;
+        }
+        if (chat_metadata.objective?.injectionPaused) {
             return;
         }
 

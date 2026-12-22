@@ -147,6 +147,37 @@
     box-shadow: 0 2px 5px rgba(0, 0, 0, 0.28);
 }
 
+.kobj-chatbar-badge.is-paused {
+    background: #6b7280;
+}
+
+.kobj-quick-pause-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    width: 100%;
+    padding: 5px 8px;
+    border-radius: 6px;
+    border: 1px solid #d5dbe3;
+    background: #ffffff;
+    color: #475467;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.kobj-quick-pause-btn:hover {
+    background: #f3f5f8;
+}
+
+.kobj-quick-pause-btn.is-paused {
+    background: #fff4e5;
+    border-color: #f3c68f;
+    color: #b45309;
+}
+
 /* 아이콘 클릭 시 뜨는 미니 퀵 팝오버 */
 .kobj-quick-popover {
     position: fixed;
@@ -845,6 +876,58 @@
 
 [id^=objective-task-delete-] {
     color: #e05252;
+}
+
+[id^=objective-task-complete-btn-] {
+    color: #16a34a;
+}
+
+.kobj-task-completed [id^=objective-task-complete-btn-] {
+    color: #15803d;
+    opacity: 1;
+}
+
+.kobj-tasks-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.kobj-edit-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.kobj-archive-toggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    padding: 6px 10px;
+    border-radius: 8px;
+    border: 1px dashed #cfd6de;
+    background: #ffffff;
+    color: #57606a;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: left;
+}
+
+.kobj-archive-toggle:hover {
+    background: #f0f3f7;
+    color: #1f2328;
+}
+
+.kobj-archive-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 6px;
 }
 
 .objective-task-item .fa-grip-vertical {
