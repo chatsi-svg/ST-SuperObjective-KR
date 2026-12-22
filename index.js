@@ -1137,7 +1137,16 @@ function undoLastTaskChange() {
 }
 
 function getSavedOutlinesList() {
-    if (!chat_metadata.objective) return [];
+    if (!chat_metadata.objective) {
+        chat_metadata.objective = {
+            ...defaultSettings,
+            statistics: { ...defaultSettings.statistics },
+            completionHistory: [],
+            recentlyCompletedTasks: [],
+            upcomingTasks: [],
+            savedOutlines: [],
+        };
+    }
     if (!Array.isArray(chat_metadata.objective.savedOutlines)) {
         chat_metadata.objective.savedOutlines = [];
     }
@@ -1201,9 +1210,9 @@ async function openSavedOutlinesModal() {
                     ${item.koText ? `<div class="kobj-outline-ko">${esc(item.koText)}</div>` : ''}
                     <div class="kobj-outline-en">${esc(item.text)}</div>
                     <div class="kobj-saved-item-actions">
-                        <button type="button" class="menu_button kobj-btn-sm kobj-saved-apply-btn" data-idx="${idx}" data-mode="only">목표만 입력</button>
-                        <button type="button" class="menu_button kobj-btn-sm kobj-saved-apply-btn" data-idx="${idx}" data-mode="add">기존 서사에 추가 생성</button>
-                        <button type="button" class="menu_button kobj-btn-sm kobj-saved-apply-btn" data-idx="${idx}" data-mode="new">새로 생성</button>
+                        <button type="button" class="kobj-outline-tool-btn kobj-saved-apply-btn" data-idx="${idx}" data-mode="only">목표만 입력</button>
+                        <button type="button" class="kobj-outline-tool-btn kobj-saved-apply-btn" data-idx="${idx}" data-mode="add">기존 서사에 추가 생성</button>
+                        <button type="button" class="kobj-outline-tool-btn is-accent kobj-saved-apply-btn" data-idx="${idx}" data-mode="new">새로 생성</button>
                     </div>
                 </div>
             `;
@@ -1213,7 +1222,7 @@ async function openSavedOutlinesModal() {
         <div class="kobj-outline-modal">
             <div class="kobj-outline-toolbar">
                 <span class="kobj-outline-hint" style="margin: 0;">이 채팅방에 저장된 줄거리 목록입니다 (${list.length}개).</span>
-                <button type="button" id="kobj-saved-add-btn" class="menu_button kobj-btn-sm">
+                <button type="button" id="kobj-saved-add-btn" class="kobj-outline-tool-btn is-accent">
                     <i class="fa-solid fa-plus"></i> 새 줄거리 직접 추가
                 </button>
             </div>
@@ -1417,13 +1426,13 @@ async function suggestOutlines(forcedScope = null) {
             const koText = koTranslations[idx] || '(번역 실패 — 아래 영어 원문을 확인하세요)';
             return `
                 <div class="kobj-outline-card-wrap">
+                    <div class="kobj-outline-card-head">
+                        <span class="kobj-outline-num">제안 ${idx + 1}</span>
+                        <button type="button" class="kobj-outline-save-btn" data-save-idx="${idx}" title="이 줄거리를 현재 채팅방에 저장합니다">
+                            <i class="fa-regular fa-bookmark"></i> 저장
+                        </button>
+                    </div>
                     <button type="button" id="kobj-outline-card-${idx}" class="kobj-outline-card" data-outline-idx="${idx}">
-                        <div class="kobj-outline-card-head">
-                            <span class="kobj-outline-num">제안 ${idx + 1}</span>
-                            <span class="kobj-outline-save-btn" data-save-idx="${idx}" role="button" tabindex="0" title="이 줄거리를 현재 채팅방에 저장합니다">
-                                <i class="fa-regular fa-bookmark"></i> 저장
-                            </span>
-                        </div>
                         <div class="kobj-outline-ko">${esc(koText)}</div>
                         <div class="kobj-outline-en">${esc(enText)}</div>
                     </button>
@@ -3066,8 +3075,9 @@ function saveState() {
         upcomingTasks: upcomingTasks,
         prompts: objectivePrompts,
         selectedCustomPrompt: selectedCustomPrompt,
-        completionHistory: chat_metadata.objective.completionHistory,
-        statistics: chat_metadata.objective.statistics
+        savedOutlines: Array.isArray(chat_metadata.objective?.savedOutlines) ? chat_metadata.objective.savedOutlines : [],
+        completionHistory: chat_metadata.objective?.completionHistory || [],
+        statistics: chat_metadata.objective?.statistics || { ...defaultSettings.statistics },
     };
 
     saveGlobalDefaultPrefs();

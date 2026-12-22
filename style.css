@@ -1324,10 +1324,14 @@ dialog.popup:has(.objective_statistics_modal),
 dialog.popup:has(.objective_prompt_modal),
 dialog.popup:has(.objective_templates_modal),
 dialog.popup:has(.objective_duration_modal),
+dialog.popup:has(.kobj-scope-modal),
+dialog.popup:has(.kobj-outline-modal),
 .popup:has(.objective_statistics_modal),
 .popup:has(.objective_prompt_modal),
 .popup:has(.objective_templates_modal),
-.popup:has(.objective_duration_modal) {
+.popup:has(.objective_duration_modal),
+.popup:has(.kobj-scope-modal),
+.popup:has(.kobj-outline-modal) {
     background: #ffffff !important;
     background-color: #ffffff !important;
     background-image: none !important;
