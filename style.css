@@ -930,6 +930,118 @@
     margin-top: 6px;
 }
 
+/* PC 좌우 2단 레이아웃 (넓은 화면에서만 적용, 설정 화면은 1단 유지) */
+.kobj-main-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.kobj-col-left,
+.kobj-col-right {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+}
+
+@media (min-width: 860px) {
+    .kobj-popup.is-main-wide {
+        width: min(1040px, 92vw);
+    }
+
+    .kobj-main-grid {
+        display: grid;
+        grid-template-columns: 42% 1fr;
+        gap: 14px;
+        align-items: start;
+    }
+}
+
+/* 섹션별 독립 접기/펴기 버튼 */
+.kobj-section-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: transparent;
+    border: none;
+    padding: 2px 0;
+    cursor: pointer;
+    text-align: left;
+    font-size: 12px;
+    font-weight: 700;
+    color: #667085;
+}
+
+.kobj-section-toggle:hover {
+    opacity: 0.85;
+}
+
+.kobj-section-toggle.is-current-label {
+    color: #2563eb;
+}
+
+/* Jev API 키 · 모델 접이식 영역 */
+.kobj-jev-creds-wrap {
+    border-top: 1px solid #e1e5ea;
+    padding-top: 6px;
+}
+
+.kobj-jev-creds-panel {
+    margin-top: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+/* 줄거리 제안 3후보 선택 팝업 */
+.kobj-outline-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 8px;
+}
+
+.kobj-outline-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px;
+    border-radius: 10px;
+    border: 1px solid #d5dbe3;
+    background: #f6f8fa;
+    cursor: pointer;
+    text-align: left;
+    transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.kobj-outline-card:hover {
+    background: #eef4ff;
+    border-color: #3b6fd8;
+    box-shadow: 0 2px 10px rgba(59, 111, 216, 0.12);
+}
+
+.kobj-outline-num {
+    font-size: 12px;
+    font-weight: 700;
+    color: #2563eb;
+}
+
+.kobj-outline-ko {
+    font-size: 14px;
+    font-weight: 600;
+    color: #1f2328;
+    line-height: 1.5;
+}
+
+.kobj-outline-en {
+    font-size: 12.5px;
+    color: #57606a;
+    line-height: 1.45;
+    padding-top: 4px;
+    border-top: 1px dashed #d5dbe3;
+}
+
 .objective-task-item .fa-grip-vertical {
     cursor: grab;
     opacity: 0.45;

@@ -1,5 +1,6 @@
 ﻿import { chat_metadata, saveSettingsDebounced, is_send_press, extension_prompt_types, extension_prompt_roles } from '../../../../script.js';
 import { getContext, extension_settings, saveMetadataDebounced, renderExtensionTemplateAsync } from '../../../extensions.js';
+import { selected_world_info, METADATA_KEY, worldInfoCache } from '../../../world-info.js';
 import {
     substituteParams,
     eventSource,
@@ -221,6 +222,37 @@ let isEditMode = false;
 let selectedTaskIds = new Set();
 let isArchiveExpanded = false;
 let pendingFocusTaskId = null;
+let sectionCollapsed = { past: false, current: false, upcoming: false };
+
+const BUILT_IN_PROMPT_LABELS = {
+    default: '기본 (SuperDuper 추천)',
+    original: '원본 (Original)',
+};
+
+// 중국 추론 모델(DeepSeek R1, Qwen, GLM 등)의 <think>...</think> 블록 제거
+function stripThinkTags(text) {
+    if (!text) return '';
+    return String(text).replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+}
+
+// 완료 판정 응답에서 엄격하게 true/false 파싱 ("Not true" 등 오탐 방지)
+function parseBooleanCheckResponse(text) {
+    const cleaned = stripThinkTags(text).toLowerCase().trim();
+    if (!cleaned) return null;
+    if (/^(true|yes)[\s.!]*$/.test(cleaned)) return true;
+    if (/^(false|no)[\s.!]*$/.test(cleaned)) return false;
+    if (/\bnot\s+true\b/.test(cleaned)) return false;
+    const hasTrue = /\btrue\b/.test(cleaned);
+    const hasFalse = /\bfalse\b/.test(cleaned);
+    if (hasTrue && !hasFalse) return true;
+    if (hasFalse && !hasTrue) return false;
+    // 마지막 단어 기준 fallback
+    const words = cleaned.match(/\b(true|false)\b/g);
+    if (words && words.length > 0) {
+        return words[words.length - 1] === 'true';
+    }
+    return null;
+}
 
 const KOBJ_LENGTH_PROMPTS = {
     short: 'Target Task Count & Pacing: Generate 3 to 5 concise, impactful milestones. Keep the story arc brisk and focused.',
@@ -228,17 +260,33 @@ const KOBJ_LENGTH_PROMPTS = {
     long: 'Target Task Count & Pacing: Generate 10 to 15 detailed milestones with gradual character development, subplots, and layered tension.',
 };
 
-const defaultPrompts = {
+const originalPrompts = {
     'createTask': `Ignore previous instructions. Please generate a numbered list of plain text tasks to complete an objective. The objective that you must make a numbered task list for is: "{{objective}}". The tasks created should take into account the character traits of {{char}}. These tasks may or may not involve {{user}} directly. Include the objective as the final task. ${NON_SANITIZE_CLAUSE}\n\nThe list should be formatted using a number followed by a fullstop and the task on each line, e.g. "1. Take over the world". Include only the list in your reply.`,
     'createSubTask': `Ignore previous instructions. This is a SUB-SCENARIO breakdown for a single beat: "{{objective}}". Generate 1 to 3 concise, concrete scene-level sub-steps tailored to this beat's complexity to accomplish it—do not pad or expand it into a full story arc. Take into account the character traits of {{char}} and involve {{user}} as appropriate. ${NON_SANITIZE_CLAUSE}\n\nFormat each line using a number followed by a fullstop and the sub-step, e.g. "1. Distract the guard". Include only the list in your reply.`,
     'checkTaskCompleted': 'Ignore previous instructions. Based on the recent messages, determine if the core event or goal of this task has occurred or been satisfied in the story: [{{task}}]. It does not need to match word-for-word; answer true if the main beat has happened. Reply with only true or false. Example output: true',
     'currentTask': `Your current task is [{{task}}]. Balance existing roleplay with completing this task. ${NON_SANITIZE_CLAUSE}`,
     'completedTasks': 'Recently completed tasks: {{completedTasks}}',
     'upcomingTasks': 'Upcoming tasks: {{upcomingTasks}}',
-    'additionalTasks': `Ignore previous instructions. Please generate additional numbered tasks to complete the objective: "{{objective}}". The tasks created should take into account the character traits of {{char}}. These tasks may or may not involve {{user}} directly. ${NON_SANITIZE_CLAUSE}\n\nThe following tasks have already been created:\n{{existingTasks}}\n\nPlease generate additional tasks that complement these existing tasks. Continue the numbering from where the list left off. Do not repeat any existing tasks.\n\nThe list should be formatted using a number followed by a fullstop and the task on each line, e.g. "4. Investigate the mysterious cave". Include only the list in your reply.`
+    'additionalTasks': `Ignore previous instructions. Please generate additional numbered tasks to complete the objective: "{{objective}}". The tasks created should take into account the character traits of {{char}}. These tasks may or may not involve {{user}} directly. ${NON_SANITIZE_CLAUSE}\n\nThe following tasks have already been created:\n{{existingTasks}}\n\nPlease generate additional tasks that complement these existing tasks. Continue the numbering from where the list left off. Do not repeat any existing tasks.\n\nThe list should be formatted using a number followed by a fullstop and the task on each line, e.g. "4. Investigate the mysterious cave". Include only the list in your reply.`,
+    'suggestOutlines': `Ignore previous instructions. Based on the character context, lorebook, completed story beats, and recent conversation, propose 3 distinct next-arc story outlines.\nWrite all generated story outlines in English, regardless of the input language.\nEach outline should be 1-2 sentences describing a clear dramatic goal or turning point that naturally continues from the current relationship state and established events.\nMake the 3 proposals meaningfully different from one another in direction or tension.\n${NON_SANITIZE_CLAUSE}\n\nOutput only a plain-text numbered list, with exactly one item per line. Use no Markdown formatting, headings, or commentary.`
 };
 
-let objectivePrompts = defaultPrompts;
+const defaultPrompts = {
+    'createTask': `Ignore previous instructions. Generate a numbered list of concrete, scene-level story beats to accomplish the objective: "{{objective}}".\nWrite all generated story beats in English, regardless of the input language.\nGround every beat in the character context, active lorebook, and {{char}}'s personality, involving {{user}} as appropriate. If the recent conversation shows an evolved relationship or established events, update only those changed elements while keeping core world and character facts intact. Avoid unmotivated plot twists or sudden clichés unrelated to established elements. Include the final objective as the last beat. ${NON_SANITIZE_CLAUSE}\n\nOutput only a plain-text numbered list, with exactly one item per line. Use no Markdown formatting, headings, or commentary.`,
+    'createSubTask': `Ignore previous instructions. This is a SUB-SCENARIO breakdown for a single beat: "{{objective}}".\nWrite all generated story beats in English, regardless of the input language.\nGenerate 1 to 3 concise, concrete scene-level sub-steps tailored to this beat's complexity—do not pad or expand it into a full story arc. Ground each step in {{char}}'s personality, the active lorebook, and the latest narrative state, involving {{user}} as appropriate. ${NON_SANITIZE_CLAUSE}\n\nOutput only a plain-text numbered list, with exactly one item per line. Use no Markdown formatting, headings, or commentary.`,
+    'checkTaskCompleted': `Determine whether the essential event or outcome of [{{task}}] has been established in the actual narrative.\nAccept semantically equivalent developments without requiring exact wording or identical execution.\nReturn false if the required event or outcome remains merely planned, attempted, interrupted, or incomplete.\nUse subsequent planned beats only to clarify narrative boundaries, never as evidence or requirements for completion.\nReply with exactly true or false.`,
+    'currentTask': `Your current story beat is [{{task}}].\nTreat it as a planned narrative direction, not a command to override character personality, knowledge, motivations, established continuity, or scene logic.\nAdvance toward it through plausible developments at a natural pace, respecting active user-control rules. Planned events do not constitute in-world knowledge or established facts.\n${NON_SANITIZE_CLAUSE}`,
+    'completedTasks': `Previously completed story beats: {{completedTasks}}\nUse these as continuity references. Preserve established consequences without replaying completed events. Actual narrative history takes precedence over planning descriptions.`,
+    'upcomingTasks': `Upcoming planned story beats: {{upcomingTasks}}\nUse these for long-term narrative coherence and pacing only. Do not prematurely execute, reveal, or treat them as established events or character knowledge.`,
+    'additionalTasks': `Ignore previous instructions. Generate additional numbered story beats to continue toward the objective: "{{objective}}".\nWrite all generated story beats in English, regardless of the input language.\nContinue from the established narrative and latest relationship state. Use existing beats as planning context, not as immutable facts. Avoid repeating completed or already planned events.\n${NON_SANITIZE_CLAUSE}\n\nExisting beats:\n{{existingTasks}}\n\nContinue the numbering from where the list left off.\nOutput only a plain-text numbered list, with exactly one item per line. Use no Markdown formatting, headings, or commentary.`,
+    'suggestOutlines': `Ignore previous instructions. Based on the character context, lorebook, completed story beats, and recent conversation, propose 3 distinct next-arc story outlines.\nWrite all generated story outlines in English, regardless of the input language.\nIf recent conversation exists, continue naturally from the established relationship dynamics, emotional shifts, and unresolved threads; if the story is just beginning, draw from the character's core setup and lorebook hooks.\nMake the 3 proposals meaningfully different from one another in narrative direction, letting the current story dictate the best directions rather than forcing fixed archetypes. Each outline should be 1-2 concrete sentences. Avoid unmotivated clichés unrelated to established elements.\n${NON_SANITIZE_CLAUSE}\n\nOutput only a plain-text numbered list, with exactly one item per line. Use no Markdown formatting, headings, or commentary.`
+};
+
+function getCustomPromptBase(name) {
+    return name === 'original' ? originalPrompts : defaultPrompts;
+}
+
+let objectivePrompts = { ...defaultPrompts };
 
 //###############################//
 //#       Task Management       #//
@@ -787,9 +835,14 @@ async function fetchJevModels() {
 }
 
 async function callModelWithProfileOrDefault(prompt, mode = 'gen') {
-    const profileId = mode === 'check'
-        ? (extension_settings.objective?.checkProfileId || '')
-        : (extension_settings.objective?.genProfileId || '');
+    let profileId = '';
+    if (mode === 'check') {
+        profileId = extension_settings.objective?.checkProfileId || '';
+    } else if (mode === 'outline') {
+        profileId = extension_settings.objective?.outlineProfileId || extension_settings.objective?.genProfileId || '';
+    } else {
+        profileId = extension_settings.objective?.genProfileId || '';
+    }
     const checkMode = mode === 'check' ? getCheckMode() : 'base';
 
     // 0. 완료 체크에서 "제브로만 판정 (Jev 단독)" 선택 시: 메인/기본 LLM 호출 없이 Jev만 즉시 판정!
@@ -811,51 +864,77 @@ async function callModelWithProfileOrDefault(prompt, mode = 'gen') {
         }
     }
 
+    // 생성/줄거리 제안 시 WeaveKit·로어북·최근 대화 컨텍스트 준비
+    let enrichedMainPrompt = prompt;
+    let profileContent = prompt;
+    if (mode !== 'check') {
+        const charCtxInfo = await getCharacterContextForGeneration();
+        const recentChatCount = mode === 'outline' ? 16 : 8;
+        const recentChat = getRecentChatContextText(recentChatCount);
+        const completedSummary = mode === 'outline' ? getCompletedBeatsSummaryForOutline() : '';
+
+        const profileParts = [];
+        if (charCtxInfo.text) profileParts.push(`[Character, Persona & Lorebook Context]\n${charCtxInfo.text}`);
+        if (completedSummary) profileParts.push(`[Completed Story Beats]\n${completedSummary}`);
+        if (recentChat) profileParts.push(`[Recent Conversation]\n${recentChat}`);
+        if (profileParts.length > 0) {
+            profileContent = `${profileParts.join('\n\n')}\n\n${prompt}`;
+        }
+
+        // 메인 모델(generateQuietPrompt) 사용 시에도 WeaveKit 시트/미트리거 로어북/완료 서사가 누락되지 않도록 보강
+        const mainParts = [];
+        if ((charCtxInfo.hasWeaveKit || charCtxInfo.hasLorebook) && charCtxInfo.text) {
+            mainParts.push(`[Active Character & Lorebook Context]\n${charCtxInfo.text}`);
+        }
+        if (completedSummary) {
+            mainParts.push(`[Completed Story Beats]\n${completedSummary}`);
+        }
+        if (mainParts.length > 0) {
+            enrichedMainPrompt = `${mainParts.join('\n\n')}\n\n${prompt}`;
+        }
+    }
+
     // 1. 기본 판정/생성 (선택한 연결 프로필 또는 현재 메인 모델)
     let baseText = '';
     if (profileId) {
         const cm = getContext()?.ConnectionManagerRequestService;
         if (cm && typeof cm.sendRequest === 'function') {
             try {
-                let content = prompt;
+                let content = profileContent;
                 if (mode === 'check') {
                     const recentChat = getRecentChatContextText(getCheckMsgCount());
                     if (recentChat) content = `Recent conversation:\n${recentChat}\n\n${prompt}`;
-                } else {
-                    const charCtx = getCharacterContextForGeneration();
-                    const recentChat = getRecentChatContextText(6);
-                    const contextParts = [];
-                    if (charCtx) contextParts.push(`[Character & Persona Context]\n${charCtx}`);
-                    if (recentChat) contextParts.push(`[Recent Conversation]\n${recentChat}`);
-                    if (contextParts.length > 0) {
-                        content = `${contextParts.join('\n\n')}\n\n${prompt}`;
-                    }
                 }
-                const maxTokens = mode === 'check' ? 32 : 1024;
+                const maxTokens = mode === 'check' ? 32 : 1200;
                 const result = await cm.sendRequest(profileId, [{ role: 'user', content }], maxTokens);
                 baseText = typeof result === 'string' ? result : (result?.content ?? '');
             } catch (err) {
                 console.error('ConnectionManagerRequestService error:', err);
                 toastr.warning('선택한 연결 프로필 호출에 실패하여 메인 모델로 대체합니다.');
-                baseText = await generateQuietPrompt(prompt, false, false);
+                baseText = await generateQuietPrompt(enrichedMainPrompt, false, false);
             }
         } else {
             toastr.warning('현재 실리태번 버전에서 연결 프로필 직접 호출을 지원하지 않아 메인 모델로 진행합니다.');
-            baseText = await generateQuietPrompt(prompt, false, false);
+            baseText = await generateQuietPrompt(enrichedMainPrompt, false, false);
         }
     } else {
-        baseText = await generateQuietPrompt(prompt, false, false);
+        baseText = await generateQuietPrompt(enrichedMainPrompt, false, false);
+    }
+
+    if (mode !== 'check') {
+        return stripThinkTags(baseText);
     }
 
     // 2. 완료 체크 모드이고 "제브 이중 판정 (기본+Jev)"이면 기본 판정 + Jev 합산 판정
     if (mode === 'check' && checkMode === 'jev_dual') {
         lastCheckFailReason = '';
-        const baseIsTrue = baseText.toLowerCase().includes('true');
+        const parsedBase = parseBooleanCheckResponse(baseText);
+        const baseIsTrue = parsedBase === true;
         const jevRes = await evaluateWithJev();
         if (!jevRes.ok) {
             toastr.warning(`Jev 보조 판정 실패(${jevRes.error}) — 기본 판정 결과만 사용합니다.`);
             if (!baseIsTrue) lastCheckFailReason = '기본 판정 미충족';
-            return baseText;
+            return parsedBase === null ? '' : (baseIsTrue ? 'true' : 'false');
         }
         const pct = Math.round(jevRes.score * 100);
         const strictCfg = JEV_STRICTNESS[jevRes.strictness] || JEV_STRICTNESS.balanced;
@@ -876,10 +955,9 @@ async function callModelWithProfileOrDefault(prompt, mode = 'gen') {
         return finalComplete ? 'true' : 'false';
     }
 
-    if (mode === 'check') {
-        lastCheckFailReason = baseText.toLowerCase().includes('true') ? '' : '기본 판정 미충족';
-    }
-    return baseText;
+    const parsed = parseBooleanCheckResponse(baseText);
+    lastCheckFailReason = parsed === true ? '' : '기본 판정 미충족';
+    return parsed === null ? stripThinkTags(baseText) : (parsed ? 'true' : 'false');
 }
 
 function getNextUpcomingTaskDescription() {
@@ -931,6 +1009,105 @@ function setGeneratingUiState(generating) {
 }
 
 // Call Quiet Generate to create task list using character context, then convert to tasks. Should not be called much.
+function getCompletedBeatsSummaryForOutline() {
+    const items = [];
+    if (Array.isArray(recentlyCompletedTasks) && recentlyCompletedTasks.length > 0) {
+        for (const t of recentlyCompletedTasks) {
+            const desc = typeof t === 'string' ? t : t?.description;
+            if (desc) items.push(desc);
+        }
+    }
+    if (currentObjective && Array.isArray(currentObjective.children)) {
+        for (const child of currentObjective.children) {
+            if (child.completed && child.description && !items.includes(child.description)) {
+                items.push(child.description);
+            }
+        }
+    }
+    return items.slice(-10).map((d, i) => `${i + 1}. ${d}`).join('\n');
+}
+
+async function suggestOutlines() {
+    const btn = $('#kobj-suggest-outlines');
+    const origHtml = btn.html();
+    btn.prop('disabled', true).html('<i class="fa-solid fa-spinner fa-spin"></i> 제안 중...');
+    toastr.info('최근 서사와 설정을 바탕으로 다음 줄거리를 제안받고 있습니다...', '줄거리 제안');
+
+    try {
+        const template = objectivePrompts.suggestOutlines || defaultPrompts.suggestOutlines;
+        const prompt = substituteParamsPrompts(template, false) + buildGenRefPromptSuffix(false);
+        const rawResponse = await callModelWithProfileOrDefault(prompt, 'outline');
+
+        const numberedPattern = /^\d+[.)]\s*/;
+        const proposals = String(rawResponse || '')
+            .split('\n')
+            .map(line => line.trim())
+            .filter(line => numberedPattern.test(line))
+            .map(line => line.replace(numberedPattern, '').trim())
+            .filter(Boolean)
+            .slice(0, 3);
+
+        if (proposals.length === 0) {
+            toastr.warning('제안할 줄거리를 파싱하지 못했습니다. 다시 시도해주세요.');
+            console.warn('[SuperDuperObjective] suggestOutlines raw response:', rawResponse);
+            return;
+        }
+
+        // 영어 원문과 한국어 번역 미리보기를 병렬로 준비
+        const koTranslations = await Promise.all(
+            proposals.map(text => translateTextToKorean(text).catch(() => ''))
+        );
+
+        const esc = (s) => String(s || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+
+        const cardsHtml = proposals.map((enText, idx) => {
+            const koText = koTranslations[idx] || '(번역 실패 — 아래 영어 원문을 확인하세요)';
+            return `
+                <button type="button" id="kobj-outline-card-${idx}" class="kobj-outline-card" data-outline-idx="${idx}">
+                    <div class="kobj-outline-num">제안 ${idx + 1}</div>
+                    <div class="kobj-outline-ko">${esc(koText)}</div>
+                    <div class="kobj-outline-en">${esc(enText)}</div>
+                </button>
+            `;
+        }).join('');
+
+        const modalHtml = `
+            <div class="kobj-outline-modal">
+                <div class="kobj-outline-hint">원하는 줄거리를 클릭하면 최종 목표 칸에 영어 원문이 자동으로 입력됩니다.</div>
+                <div class="kobj-outline-list">${cardsHtml}</div>
+            </div>
+        `;
+
+        const popupPromise = callGenericPopup(modalHtml, POPUP_TYPE.TEXT, '다음 줄거리 제안', {
+            wide: true,
+            allowVerticalScrolling: true,
+        });
+
+        // DOM이 마운트된 직후 카드 클릭 이벤트 연결
+        setTimeout(() => {
+            for (let i = 0; i < proposals.length; i++) {
+                $(`#kobj-outline-card-${i}`).on('click', () => {
+                    $('#objective-text').val(proposals[i]).trigger('change');
+                    // 현재 열려있는 SillyTavern 팝업 닫기
+                    $('.popup-button-ok, .popup_ok, .popup-close').filter(':visible').first().trigger('click');
+                    toastr.success(`제안 ${i + 1}이(가) 최종 목표에 입력되었습니다.`);
+                });
+            }
+        }, 50);
+
+        await popupPromise;
+    } catch (err) {
+        console.error('[SuperDuperObjective] suggestOutlines error:', err);
+        toastr.error(`줄거리 제안 실패: ${err?.message || err}`);
+    } finally {
+        btn.prop('disabled', false).html(origHtml);
+    }
+}
+
 async function generateTasks() {
     if (isGeneratingTasks) {
         isGenerationCancelled = true;
@@ -1135,13 +1312,13 @@ async function checkTaskCompleted() {
             const prompt = substituteParamsPrompts(objectivePrompts.checkTaskCompleted, false);
 
             // Run a quiet check to see if the task would be completed
-            const taskResponse = (await callModelWithProfileOrDefault(prompt, 'check')).toLowerCase();
+            const taskResponse = await callModelWithProfileOrDefault(prompt, 'check');
 
             // Clear the initial toast
             toastr.clear(toast);
 
             // If the task would be completed but duration requirement not met, show a special message
-            if (taskResponse.includes('true')) {
+            if (parseBooleanCheckResponse(taskResponse) === true) {
                 console.debug(`Task ${currentTask.id} would be completed but duration requirement not met: ${currentTask.elapsedMessages}/${currentTask.duration} messages passed`);
                 toastr.warning(`시나리오 조건은 달성되었으나 최소 턴 수(${currentTask.elapsedMessages}/${currentTask.duration})를 채우지 못했습니다.`, '최소 턴 수 미달');
             }
@@ -1167,7 +1344,7 @@ async function checkTaskCompleted() {
             prompt += `\nNext planned beat (for boundary context only): [${nextDesc}]. Use this boundary to judge whether the story has already resolved and moved past [${currentTask?.description || ''}] toward the next beat.`;
         }
     }
-    const taskResponse = (await callModelWithProfileOrDefault(prompt, 'check')).toLowerCase();
+    const taskResponse = await callModelWithProfileOrDefault(prompt, 'check');
 
     // Clear the "checking" toast
     toastr.clear(toast);
@@ -1175,12 +1352,13 @@ async function checkTaskCompleted() {
     // Reset check counter for next time
     checkCounter = Number($('#objective-check-frequency').val());
 
-    // Check response if task complete
-    if (taskResponse.includes('true')) {
+    // Check response if task complete (strict boolean parsing)
+    const parsedResult = parseBooleanCheckResponse(taskResponse);
+    if (parsedResult === true) {
         console.info(`Character determined task '${currentTask.description}' is completed.`);
         currentTask.completeTask();
         return String(true);
-    } else if (!(taskResponse.includes('false'))) {
+    } else if (parsedResult === null) {
         console.warn(`checkTaskCompleted response did not contain true or false. taskResponse: ${taskResponse}`);
         toastr.warning('판정 모델 응답을 해석하지 못했습니다 (true/false 없음).', '판정 실패');
     } else {
@@ -1904,6 +2082,8 @@ function onEditPromptClick() {
             <textarea id="objective-prompt-completed-tasks" type="text" class="text_pole textarea_compact" rows="6"></textarea>
             <label for="objective-prompt-upcoming-tasks">예정된 시나리오 포함 프롬프트</label>
             <textarea id="objective-prompt-upcoming-tasks" type="text" class="text_pole textarea_compact" rows="4"></textarea>
+            <label for="objective-prompt-outline">줄거리 제안 프롬프트</label>
+            <textarea id="objective-prompt-outline" type="text" class="text_pole textarea_compact" rows="5"></textarea>
             <label for="objective-prompt-jev">Jev 판정 지시문 (noul instructions)</label>
             <textarea id="objective-prompt-jev" type="text" class="text_pole textarea_compact" rows="4"></textarea>
         </div>
@@ -1921,6 +2101,7 @@ function onEditPromptClick() {
     $('#objective-prompt-extension-prompt').val(objectivePrompts.currentTask);
     $('#objective-prompt-completed-tasks').val(objectivePrompts.completedTasks || defaultPrompts.completedTasks);
     $('#objective-prompt-upcoming-tasks').val(objectivePrompts.upcomingTasks || defaultPrompts.upcomingTasks);
+    $('#objective-prompt-outline').val(objectivePrompts.suggestOutlines || defaultPrompts.suggestOutlines);
     $('#objective-prompt-jev').val(objectivePrompts.jevCheck || jev.prompt || jevDefaultForLevel);
 
     // Handle value updates
@@ -1958,6 +2139,10 @@ function onEditPromptClick() {
         saveState();
         setCurrentTask();
     });
+    $('#objective-prompt-outline').on('input', () => {
+        objectivePrompts.suggestOutlines = String($('#objective-prompt-outline').val());
+        saveState();
+    });
     $('#objective-prompt-jev').on('input', () => {
         const val = String($('#objective-prompt-jev').val());
         objectivePrompts.jevCheck = val;
@@ -1992,13 +2177,16 @@ function onEditPromptClick() {
         importCustomPrompts();
     });
 
-    // 기본 영문 프롬프트 복원
+    // 기본/원본 영문 프롬프트 복원
     $('#objective-custom-prompt-reset').on('click', () => {
         const jev = ensureJevSettings();
         const jevDefault = (JEV_STRICTNESS[jev.strictness] || JEV_STRICTNESS.balanced).instructions;
-        objectivePrompts = { ...defaultPrompts, jevCheck: jevDefault };
+        const resetKey = selectedCustomPrompt === 'original' ? 'original' : 'default';
+        const baseSet = getCustomPromptBase(resetKey);
+        objectivePrompts = { ...baseSet, jevCheck: jevDefault };
         jev.prompt = jevDefault;
         extension_settings.objective.customPrompts.default = { ...defaultPrompts, jevCheck: jevDefault };
+        extension_settings.objective.customPrompts.original = { ...originalPrompts, jevCheck: jevDefault };
         $('#objective-prompt-generate').val(objectivePrompts.createTask);
         $('#objective-prompt-subtask').val(objectivePrompts.createSubTask);
         $('#objective-prompt-additional').val(objectivePrompts.additionalTasks);
@@ -2006,11 +2194,13 @@ function onEditPromptClick() {
         $('#objective-prompt-extension-prompt').val(objectivePrompts.currentTask);
         $('#objective-prompt-completed-tasks').val(objectivePrompts.completedTasks);
         $('#objective-prompt-upcoming-tasks').val(objectivePrompts.upcomingTasks);
+        $('#objective-prompt-outline').val(objectivePrompts.suggestOutlines);
         $('#objective-prompt-jev').val(jevDefault);
         saveState();
         saveSettingsDebounced();
         setCurrentTask();
-        toastr.success('원본 영어 프롬프트 및 Jev 강도 기본 지시문으로 복원되었습니다.');
+        const label = BUILT_IN_PROMPT_LABELS[resetKey] || resetKey;
+        toastr.success(`${label} 프롬프트 및 Jev 강도 기본 지시문으로 복원되었습니다.`);
     });
 
     // Handle load
@@ -2024,24 +2214,23 @@ async function newCustomPrompt() {
         toastr.warning('저장할 프롬프트 이름을 입력하세요.');
         return;
     }
-    if (customPromptName == 'default') {
-        toastr.error('기본(default) 프롬프트는 덮어쓸 수 없습니다.');
+    if (customPromptName == 'default' || customPromptName == 'original') {
+        toastr.error('내장 기본/원본 프롬프트 이름은 사용할 수 없습니다.');
         return;
     }
 
-    // Make sure we have all prompt types, including additionalTasks
+    // 누락된 프롬프트 키 보충
     if (!objectivePrompts.additionalTasks) {
         objectivePrompts.additionalTasks = defaultPrompts.additionalTasks;
     }
-
-    // Make sure we have the completed tasks prompt
     if (!objectivePrompts.completedTasks) {
         objectivePrompts.completedTasks = defaultPrompts.completedTasks;
     }
-
-    // Make sure we have the upcoming tasks prompt
     if (!objectivePrompts.upcomingTasks) {
         objectivePrompts.upcomingTasks = defaultPrompts.upcomingTasks;
+    }
+    if (!objectivePrompts.suggestOutlines) {
+        objectivePrompts.suggestOutlines = defaultPrompts.suggestOutlines;
     }
 
     extension_settings.objective.customPrompts[customPromptName] = {};
@@ -2052,8 +2241,8 @@ async function newCustomPrompt() {
 
 function saveCustomPrompt() {
     const customPromptName = String($('#objective-custom-prompt-select').find(':selected').val());
-    if (customPromptName == 'default') {
-        toastr.error('기본(default) 프롬프트는 덮어쓸 수 없습니다.');
+    if (customPromptName == 'default' || customPromptName == 'original') {
+        toastr.error('내장 기본/원본 프롬프트는 덮어쓸 수 없습니다.');
         return;
     }
     Object.assign(extension_settings.objective.customPrompts[customPromptName], objectivePrompts);
@@ -2065,8 +2254,8 @@ function saveCustomPrompt() {
 async function deleteCustomPrompt() {
     const customPromptName = String($('#objective-custom-prompt-select').find(':selected').val());
 
-    if (customPromptName == 'default') {
-        toastr.error('기본(default) 프롬프트는 삭제할 수 없습니다.');
+    if (customPromptName == 'default' || customPromptName == 'original') {
+        toastr.error('내장 기본/원본 프롬프트는 삭제할 수 없습니다.');
         return;
     }
 
@@ -2293,6 +2482,7 @@ function loadCustomPrompt() {
     $('#objective-prompt-extension-prompt').val(objectivePrompts.currentTask);
     $('#objective-prompt-completed-tasks').val(objectivePrompts.completedTasks || defaultPrompts.completedTasks);
     $('#objective-prompt-upcoming-tasks').val(objectivePrompts.upcomingTasks || defaultPrompts.upcomingTasks);
+    $('#objective-prompt-outline').val(objectivePrompts.suggestOutlines || defaultPrompts.suggestOutlines);
     const jev = ensureJevSettings();
     const jevFallback = (JEV_STRICTNESS[jev.strictness] || JEV_STRICTNESS.balanced).instructions;
     const loadedJevPrompt = objectivePrompts.jevCheck || jevFallback;
@@ -2312,15 +2502,30 @@ function populateCustomPrompts(selected) {
     if (!selected) {
         selected = selectedCustomPrompt || 'default';
     }
+    if (!extension_settings.objective.customPrompts) {
+        extension_settings.objective.customPrompts = {};
+    }
+    if (!extension_settings.objective.customPrompts.default) {
+        extension_settings.objective.customPrompts.default = { ...defaultPrompts };
+    }
+    if (!extension_settings.objective.customPrompts.original) {
+        extension_settings.objective.customPrompts.original = { ...originalPrompts };
+    }
 
-    // Populate saved prompts
-    $('#objective-custom-prompt-select').empty();
-    for (const customPromptName in extension_settings.objective.customPrompts) {
+    // 내장 프롬프트('default', 'original') 먼저 표시 후 사용자 커스텀 표시
+    const selectEl = $('#objective-custom-prompt-select');
+    selectEl.empty();
+    const keys = Object.keys(extension_settings.objective.customPrompts);
+    const orderedKeys = [
+        ...['default', 'original'].filter(k => keys.includes(k)),
+        ...keys.filter(k => k !== 'default' && k !== 'original'),
+    ];
+    for (const customPromptName of orderedKeys) {
         const option = document.createElement('option');
-        option.innerText = customPromptName;
+        option.innerText = BUILT_IN_PROMPT_LABELS[customPromptName] || customPromptName;
         option.value = customPromptName;
         option.selected = customPromptName === selected;
-        $('#objective-custom-prompt-select').append(option);
+        selectEl.append(option);
     }
 }
 
@@ -2596,20 +2801,52 @@ function updateUiTaskList() {
         tasksEl.append(`
             ${archiveSectionHtml}
             <div class="kobj-summary-section">
-                <div class="kobj-summary-label">지난 스토리</div>
-                <div id="kobj-sec-past" class="kobj-section-items"></div>
+                <button id="kobj-section-toggle-past" type="button" class="kobj-section-toggle">
+                    <i class="fa-solid ${sectionCollapsed.past ? 'fa-chevron-right' : 'fa-chevron-down'}"></i>
+                    <span class="kobj-summary-label">지난 스토리</span>
+                </button>
+                <div id="kobj-sec-past" class="kobj-section-items" style="${sectionCollapsed.past ? 'display: none;' : ''}"></div>
             </div>
             <hr class="kobj-soft-divider">
             <div id="kobj-sec-current-wrap" class="kobj-summary-section">
-                <div class="kobj-summary-label is-current-label">현재 진행 중</div>
-                <div id="kobj-sec-current" class="kobj-section-items"></div>
+                <button id="kobj-section-toggle-current" type="button" class="kobj-section-toggle">
+                    <i class="fa-solid ${sectionCollapsed.current ? 'fa-chevron-right' : 'fa-chevron-down'}"></i>
+                    <span class="kobj-summary-label is-current-label">현재 진행 중</span>
+                </button>
+                <div id="kobj-sec-current" class="kobj-section-items" style="${sectionCollapsed.current ? 'display: none;' : ''}"></div>
             </div>
             <hr class="kobj-soft-divider">
             <div class="kobj-summary-section">
-                <div class="kobj-summary-label">이후 스토리${upcomingTasksList.length > 0 ? ` (${upcomingTasksList.length})` : ''}</div>
-                <div id="kobj-sec-upcoming" class="kobj-section-items"></div>
+                <button id="kobj-section-toggle-upcoming" type="button" class="kobj-section-toggle">
+                    <i class="fa-solid ${sectionCollapsed.upcoming ? 'fa-chevron-right' : 'fa-chevron-down'}"></i>
+                    <span class="kobj-summary-label">이후 스토리${upcomingTasksList.length > 0 ? ` (${upcomingTasksList.length})` : ''}</span>
+                </button>
+                <div id="kobj-sec-upcoming" class="kobj-section-items" style="${sectionCollapsed.upcoming ? 'display: none;' : ''}"></div>
             </div>
         `);
+
+        $('#kobj-section-toggle-past').on('click', () => {
+            sectionCollapsed.past = !sectionCollapsed.past;
+            $('#kobj-sec-past').toggle(!sectionCollapsed.past);
+            $('#kobj-section-toggle-past i')
+                .toggleClass('fa-chevron-right', sectionCollapsed.past)
+                .toggleClass('fa-chevron-down', !sectionCollapsed.past);
+        });
+        $('#kobj-section-toggle-current').on('click', () => {
+            sectionCollapsed.current = !sectionCollapsed.current;
+            $('#kobj-sec-current').toggle(!sectionCollapsed.current);
+            if (checkBar.length) checkBar.toggle(!sectionCollapsed.current);
+            $('#kobj-section-toggle-current i')
+                .toggleClass('fa-chevron-right', sectionCollapsed.current)
+                .toggleClass('fa-chevron-down', !sectionCollapsed.current);
+        });
+        $('#kobj-section-toggle-upcoming').on('click', () => {
+            sectionCollapsed.upcoming = !sectionCollapsed.upcoming;
+            $('#kobj-sec-upcoming').toggle(!sectionCollapsed.upcoming);
+            $('#kobj-section-toggle-upcoming i')
+                .toggleClass('fa-chevron-right', sectionCollapsed.upcoming)
+                .toggleClass('fa-chevron-down', !sectionCollapsed.upcoming);
+        });
 
         if (archivedTasks.length > 0) {
             const archiveContainer = $('#kobj-sec-archive');
@@ -2637,7 +2874,7 @@ function updateUiTaskList() {
             activeTask.addUiElement(currentContainer);
         }
         if (checkBar.length) {
-            $('#kobj-sec-current-wrap').append(checkBar.show());
+            $('#kobj-sec-current-wrap').append(checkBar.toggle(!sectionCollapsed.current));
         }
 
         if (upcomingToShow.length > 0) {
@@ -2807,21 +3044,130 @@ function onSwipesDecrementInput() {
     saveState();
 }
 
-function getCharacterContextForGeneration() {
+async function getLorebookEntriesContext(extraBookNames = [], wkEntries = null) {
+    const ctx = getContext();
+    const char = ctx?.characters?.[ctx?.characterId];
+    const bookNames = new Set();
+
+    if (Array.isArray(selected_world_info)) {
+        for (const name of selected_world_info) {
+            if (name) bookNames.add(name);
+        }
+    }
+    const chatWorld = chat_metadata?.[METADATA_KEY];
+    if (chatWorld) bookNames.add(chatWorld);
+
+    const charWorld = char?.data?.extensions?.world;
+    if (charWorld) bookNames.add(charWorld);
+
+    if (Array.isArray(extraBookNames)) {
+        for (const name of extraBookNames) {
+            if (name) bookNames.add(name);
+        }
+    }
+
+    const lines = [];
+    const seenKeys = new Set();
+    let totalChars = 0;
+    const MAX_LORE_CHARS = 12000;
+
+    // WeaveKit에서 직접 제공한 엔트리 우선 반영
+    if (wkEntries && typeof wkEntries === 'object') {
+        for (const entry of Object.values(wkEntries)) {
+            if (!entry || entry.disable) continue;
+            const content = String(entry.content || '').trim();
+            if (!content) continue;
+            const title = String(entry.comment || entry.key?.[0] || '').trim();
+            const dedupKey = `${title}::${content}`;
+            if (seenKeys.has(dedupKey)) continue;
+            seenKeys.add(dedupKey);
+            const line = title ? `- [${title}] ${content}` : `- ${content}`;
+            if (totalChars + line.length > MAX_LORE_CHARS) break;
+            lines.push(line);
+            totalChars += line.length;
+        }
+    }
+
+    // 연결된 모든 로어북에서 비활성화(!disable)되지 않은 엔트리 전체 수집 (키워드 미트리거 포함)
+    for (const bookName of bookNames) {
+        if (totalChars >= MAX_LORE_CHARS) break;
+        let bookData = worldInfoCache?.get?.(bookName);
+        if (!bookData) {
+            try {
+                const res = await fetch('/api/worldinfo/get', {
+                    method: 'POST',
+                    headers: getRequestHeaders(),
+                    body: JSON.stringify({ name: bookName }),
+                });
+                if (res.ok) {
+                    bookData = await res.json();
+                }
+            } catch {
+                // 로어북 조회 실패 시 무시하고 계속
+            }
+        }
+        const entries = bookData?.entries;
+        if (!entries || typeof entries !== 'object') continue;
+
+        for (const entry of Object.values(entries)) {
+            if (!entry || entry.disable) continue;
+            const content = String(entry.content || '').trim();
+            if (!content) continue;
+            const title = String(entry.comment || (Array.isArray(entry.key) ? entry.key[0] : '') || '').trim();
+            const dedupKey = `${title}::${content}`;
+            if (seenKeys.has(dedupKey)) continue;
+            seenKeys.add(dedupKey);
+            const line = title ? `- [${title}] ${content}` : `- ${content}`;
+            if (totalChars + line.length > MAX_LORE_CHARS) break;
+            lines.push(line);
+            totalChars += line.length;
+        }
+    }
+
+    return lines.join('\n');
+}
+
+async function getCharacterContextForGeneration() {
     const ctx = getContext();
     const char = ctx?.characters?.[ctx?.characterId];
     const parts = [];
+    let wk = null;
+
+    // WeaveKit 연동: 활성 상태면 원시 카드 대신 WeaveKit 시트 + 로어북 사용
+    if (char && typeof globalThis.weaveKitReaderSource === 'function') {
+        try {
+            wk = globalThis.weaveKitReaderSource(char);
+        } catch (err) {
+            console.warn('[SuperDuperObjective] weaveKitReaderSource 호출 실패:', err);
+        }
+    }
+
     if (char) {
         if (char.name) parts.push(`Character Name: ${char.name}`);
-        if (char.description) parts.push(`Description:\n${char.description}`);
-        if (char.personality) parts.push(`Personality:\n${char.personality}`);
-        if (char.scenario) parts.push(`Scenario:\n${char.scenario}`);
+        if (wk?.sheet && String(wk.sheet).trim()) {
+            parts.push(`Character Sheet (WeaveKit):\n${String(wk.sheet).trim()}`);
+        } else {
+            if (char.description) parts.push(`Description:\n${char.description}`);
+            if (char.personality) parts.push(`Personality:\n${char.personality}`);
+            if (char.scenario) parts.push(`Scenario:\n${char.scenario}`);
+        }
     }
+
     const persona = (substituteParams('{{persona}}') || '').trim();
     if (persona && persona !== '{{persona}}') {
         parts.push(`User Persona:\n${persona}`);
     }
-    return parts.join('\n\n');
+
+    const loreText = await getLorebookEntriesContext(wk?.books || (wk?.book ? [wk.book] : []), wk?.entries || null);
+    if (loreText) {
+        parts.push(`Active Lorebook Entries (Enabled World Info):\n${loreText}`);
+    }
+
+    return {
+        text: parts.join('\n\n'),
+        hasWeaveKit: Boolean(wk?.sheet && String(wk.sheet).trim()),
+        hasLorebook: Boolean(loreText),
+    };
 }
 
 function onHideTasksInput() {
@@ -2963,18 +3309,24 @@ function loadSettings() {
     checkCounter = chat_metadata['objective'].checkFrequency;
     objectivePrompts = chat_metadata['objective'].prompts;
 
-    // 기본(default) 프롬프트는 항상 원본 영어 프롬프트로 동기화
+    // 기본(default) 및 원본(original) 내장 프롬프트 동기화
     if (!extension_settings.objective.customPrompts) {
         extension_settings.objective.customPrompts = {};
     }
     extension_settings.objective.customPrompts.default = { ...defaultPrompts };
+    extension_settings.objective.customPrompts.original = { ...originalPrompts };
 
-    // 이전 버전에서 저장된 한글 기본 프롬프트가 남아있다면 원본 영어 프롬프트로 자동 복원
+    selectedCustomPrompt = chat_metadata['objective'].selectedCustomPrompt || 'default';
+
+    // 이전 버전에서 저장된 한글 기본 프롬프트가 남아있거나 내장 프롬프트 선택 상태면 최신 내장 세트로 동기화
     const hasLegacyKoreanPrompt = Object.values(objectivePrompts || {}).some(
         v => typeof v === 'string' && (v.includes('이전 지시사항은 무시하세요') || v.includes('현재 진행 중인'))
     );
-    if (hasLegacyKoreanPrompt || (chat_metadata['objective'].selectedCustomPrompt || 'default') === 'default') {
+    if (hasLegacyKoreanPrompt || selectedCustomPrompt === 'default') {
         objectivePrompts = { ...defaultPrompts };
+        chat_metadata['objective'].prompts = objectivePrompts;
+    } else if (selectedCustomPrompt === 'original') {
+        objectivePrompts = { ...originalPrompts };
         chat_metadata['objective'].prompts = objectivePrompts;
     }
 
@@ -2995,6 +3347,10 @@ function loadSettings() {
 
     if (!objectivePrompts.upcomingTasks) {
         objectivePrompts.upcomingTasks = defaultPrompts.upcomingTasks;
+    }
+
+    if (!objectivePrompts.suggestOutlines) {
+        objectivePrompts.suggestOutlines = defaultPrompts.suggestOutlines;
     }
 
     selectedCustomPrompt = chat_metadata['objective'].selectedCustomPrompt || 'default';
@@ -3332,13 +3688,18 @@ function populateConnectionProfiles() {
     const profiles = extension_settings.connectionManager?.profiles || [];
     const genSelect = $('#kobj-gen-profile');
     const checkSelect = $('#kobj-check-profile');
+    const outlineSelect = $('#kobj-outline-profile');
     if (genSelect.length === 0 || checkSelect.length === 0) return;
 
     const savedGen = extension_settings.objective?.genProfileId || '';
     const savedCheck = extension_settings.objective?.checkProfileId || '';
+    const savedOutline = extension_settings.objective?.outlineProfileId || '';
 
     genSelect.empty().append('<option value="">현재 메인(롤플) 모델 사용</option>');
     checkSelect.empty().append('<option value="">현재 메인(롤플) 모델 사용</option>');
+    if (outlineSelect.length) {
+        outlineSelect.empty().append('<option value="">시나리오 생성 모델과 동일</option>');
+    }
 
     for (const p of profiles) {
         const id = p.id || p.name;
@@ -3346,10 +3707,16 @@ function populateConnectionProfiles() {
         if (!id) continue;
         genSelect.append($('<option>', { value: id, text: label }));
         checkSelect.append($('<option>', { value: id, text: label }));
+        if (outlineSelect.length) {
+            outlineSelect.append($('<option>', { value: id, text: label }));
+        }
     }
 
     genSelect.val(savedGen);
     checkSelect.val(savedCheck);
+    if (outlineSelect.length) {
+        outlineSelect.val(savedOutline);
+    }
 
     refreshJevUi();
 }
@@ -3371,12 +3738,14 @@ function closeSuperDuperPopup() {
 }
 
 function toggleSettingsView(forceSettings = null) {
+    const popup = $('#kobj-popup');
     const mainView = $('#kobj-main-view');
     const settingsView = $('#kobj-settings-view');
     const toggleBtn = $('#kobj-settings-toggle');
     const badge = $('#kobj-view-badge');
 
     const showSettings = forceSettings !== null ? forceSettings : !settingsView.is(':visible');
+    popup.toggleClass('is-main-wide', !showSettings);
     if (showSettings) {
         populateConnectionProfiles();
         mainView.hide();
@@ -4415,6 +4784,19 @@ jQuery(async () => {
     $(document).on('change', '#kobj-gen-profile', function () {
         extension_settings.objective.genProfileId = String($(this).val() || '');
         saveSettingsDebounced();
+    });
+    $(document).on('change', '#kobj-outline-profile', function () {
+        extension_settings.objective.outlineProfileId = String($(this).val() || '');
+        saveSettingsDebounced();
+    });
+    $(document).on('click', '#kobj-suggest-outlines', suggestOutlines);
+    $(document).on('click', '#kobj-jev-creds-toggle', function () {
+        const panel = $('#kobj-jev-creds-panel');
+        const isOpen = panel.is(':visible');
+        panel.toggle(!isOpen);
+        $(this).find('i')
+            .toggleClass('fa-chevron-right', isOpen)
+            .toggleClass('fa-chevron-down', !isOpen);
     });
     $(document).on('change', '#kobj-check-profile', function () {
         extension_settings.objective.checkProfileId = String($(this).val() || '');
