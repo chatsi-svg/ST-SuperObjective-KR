@@ -1307,26 +1307,38 @@ dialog.popup:has(.objective_statistics_modal) .popup-content,
 dialog.popup:has(.objective_prompt_modal) .popup-content,
 dialog.popup:has(.objective_templates_modal) .popup-content,
 dialog.popup:has(.objective_duration_modal) .popup-content,
+dialog.popup:has(.kobj-scope-modal) .popup-content,
+dialog.popup:has(.kobj-outline-modal) .popup-content,
 dialog.popup:has(.objective_statistics_modal) .popup-body,
 dialog.popup:has(.objective_prompt_modal) .popup-body,
 dialog.popup:has(.objective_templates_modal) .popup-body,
 dialog.popup:has(.objective_duration_modal) .popup-body,
+dialog.popup:has(.kobj-scope-modal) .popup-body,
+dialog.popup:has(.kobj-outline-modal) .popup-body,
 dialog.popup:has(.objective_statistics_modal) .popup-controls,
 dialog.popup:has(.objective_prompt_modal) .popup-controls,
 dialog.popup:has(.objective_templates_modal) .popup-controls,
 dialog.popup:has(.objective_duration_modal) .popup-controls,
+dialog.popup:has(.kobj-scope-modal) .popup-controls,
+dialog.popup:has(.kobj-outline-modal) .popup-controls,
 .popup:has(.objective_statistics_modal) .popup-content,
 .popup:has(.objective_prompt_modal) .popup-content,
 .popup:has(.objective_templates_modal) .popup-content,
 .popup:has(.objective_duration_modal) .popup-content,
+.popup:has(.kobj-scope-modal) .popup-content,
+.popup:has(.kobj-outline-modal) .popup-content,
 .popup:has(.objective_statistics_modal) .popup-body,
 .popup:has(.objective_prompt_modal) .popup-body,
 .popup:has(.objective_templates_modal) .popup-body,
 .popup:has(.objective_duration_modal) .popup-body,
+.popup:has(.kobj-scope-modal) .popup-body,
+.popup:has(.kobj-outline-modal) .popup-body,
 .popup:has(.objective_statistics_modal) .popup-controls,
 .popup:has(.objective_prompt_modal) .popup-controls,
 .popup:has(.objective_templates_modal) .popup-controls,
-.popup:has(.objective_duration_modal) .popup-controls {
+.popup:has(.objective_duration_modal) .popup-controls,
+.popup:has(.kobj-scope-modal) .popup-controls,
+.popup:has(.kobj-outline-modal) .popup-controls {
     background: #ffffff !important;
     background-color: #ffffff !important;
     color: #1f2328 !important;
@@ -1335,12 +1347,17 @@ dialog.popup:has(.objective_duration_modal) .popup-controls,
 .objective_statistics_modal,
 .objective_prompt_modal,
 .objective_templates_modal,
-.objective_duration_modal {
+.objective_duration_modal,
+.kobj-scope-modal,
+.kobj-outline-modal {
     background-color: #ffffff !important;
     color: #1f2328 !important;
     font-size: 14px;
     padding: 8px;
     border-radius: 10px;
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow-x: hidden;
 }
 
 .objective_prompt_modal label,
@@ -1369,17 +1386,53 @@ dialog.popup:has(.objective_duration_modal) .popup-controls,
 .objective_statistics_modal .menu_button,
 .objective_prompt_modal .menu_button,
 .objective_templates_modal .menu_button,
-.objective_duration_modal .menu_button {
+.objective_duration_modal .menu_button,
+.kobj-scope-modal .menu_button,
+.kobj-outline-modal .menu_button {
     background-color: #ffffff !important;
     color: #1f2328 !important;
     border: 1px solid #cfd6de !important;
+    white-space: nowrap;
+    word-break: keep-all;
+    flex-shrink: 0;
+    width: auto;
 }
 
 .objective_statistics_modal .menu_button:hover,
 .objective_prompt_modal .menu_button:hover,
 .objective_templates_modal .menu_button:hover,
-.objective_duration_modal .menu_button:hover {
+.objective_duration_modal .menu_button:hover,
+.kobj-scope-modal .menu_button:hover,
+.kobj-outline-modal .menu_button:hover {
     background-color: #eaeef3 !important;
+}
+
+/* 확장 내부 짧은 기능 버튼 세로 줄바꿈 방지 (긴 카드 본문은 정상 가로 줄바꿈 허용) */
+#kobj-popup .kobj-btn,
+#kobj-popup .kobj-btn-sm,
+.kobj-outline-modal .kobj-btn-sm,
+.kobj-outline-modal .kobj-outline-chip,
+.kobj-outline-modal .kobj-outline-save-btn {
+    white-space: nowrap;
+    word-break: keep-all;
+    flex-shrink: 0;
+    width: auto;
+}
+
+#kobj-popup .kobj-btn-row,
+.kobj-outline-modal .kobj-btn-row,
+.kobj-outline-modal .kobj-outline-toolbar,
+.kobj-outline-modal .kobj-outline-action-row,
+.kobj-outline-modal .kobj-saved-item-actions {
+    flex-wrap: wrap;
+}
+
+.kobj-scope-card,
+.kobj-outline-card {
+    white-space: normal;
+    word-break: break-word;
+    width: 100%;
+    box-sizing: border-box;
 }
 
 .objective_statistics_modal h4 {
