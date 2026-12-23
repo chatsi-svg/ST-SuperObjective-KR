@@ -516,7 +516,9 @@ function buildGenRefPromptSuffix(isSubMode = false, overrideRefs = null, include
 
     const lines = [];
     if (includeLength && !isSubMode) {
-        const lenKey = baseRefs.lengthMode || 'medium';
+        const lenKey = (overrideRefs?.lengthMode && KOBJ_LENGTH_PROMPTS[overrideRefs.lengthMode])
+            ? overrideRefs.lengthMode
+            : (baseRefs.lengthMode || 'medium');
         if (KOBJ_LENGTH_PROMPTS[lenKey]) {
             lines.push(KOBJ_LENGTH_PROMPTS[lenKey]);
         }
@@ -926,6 +928,70 @@ function parseOutlineProposals(rawResponse) {
         )
         .filter(item => item.length >= 12)
         .slice(0, 3);
+}
+
+// 시나리오 생성/추가 생성 응답 파싱 (변형 번호·마크다운·2줄 이어쓰기·불릿 폴백 지원, 메타 발언 제외)
+function parseNumberedTaskItems(rawResponse) {
+    const cleaned = stripThinkTags(rawResponse);
+    if (!cleaned) return [];
+
+    const lines = cleaned.split('\n');
+    const items = [];
+    let current = null;
+    let sawBlankAfterItem = false;
+
+    const numberedStartRe = /^\s*(?:[-*•]\s+)?(?:\*\*|__)?\s*(\d{1,2})\s*(?:[.):]|-(?=\s))\s*(?:\*\*|__)?\s*(.*)$/;
+    const metaFooterRe = /^(?:note|notes|tip|summary|explanation|let me know|hope this helps|which one|feel free|참고|설명)\b[:\s-]*/i;
+
+    for (const rawLine of lines) {
+        const trimmed = rawLine.trim();
+        if (!trimmed) {
+            if (current !== null) sawBlankAfterItem = true;
+            continue;
+        }
+        if (/^```/.test(trimmed)) continue;
+
+        const match = rawLine.match(numberedStartRe);
+        if (match) {
+            const body = (match[2] || '').trim();
+            if (body) {
+                if (current !== null) items.push(current);
+                current = body;
+                sawBlankAfterItem = false;
+                continue;
+            }
+        }
+
+        if (current !== null && !sawBlankAfterItem && !metaFooterRe.test(trimmed) && !/^#{1,6}\s/.test(trimmed)) {
+            current = `${current} ${trimmed}`;
+        }
+    }
+    if (current !== null) items.push(current);
+
+    // 번호가 전혀 없이 불릿(-, *, •)으로만 출력된 경우 폴백 파싱
+    if (items.length === 0) {
+        const bulletRe = /^\s*[-*•]\s+(.*)$/;
+        for (const rawLine of lines) {
+            const trimmed = rawLine.trim();
+            if (!trimmed || /^```/.test(trimmed)) continue;
+            const m = rawLine.match(bulletRe);
+            if (m && m[1]) {
+                const body = m[1].trim();
+                if (body && !metaFooterRe.test(body)) {
+                    items.push(body);
+                }
+            }
+        }
+    }
+
+    return items
+        .map(item => item
+            .replace(/^\*{1,2}([^*]+)\*{1,2}\s*[-:]\s*/, '$1: ')
+            .replace(/^["'“”]+|["'“”]+$/g, '')
+            .replace(/\s+/g, ' ')
+            .trim()
+        )
+        .filter(item => item.length >= 4);
 }
 
 async function callModelWithProfileOrDefault(prompt, mode = 'gen') {
@@ -1560,6 +1626,7 @@ async function suggestOutlines(forcedScope = null, forcedRefs = null) {
 
         const hasExistingTasks = Boolean(currentObjective && Array.isArray(currentObjective.children) && currentObjective.children.length > 0);
         let selectedAction = hasExistingTasks ? 'add' : 'new';
+        let selectedLength = scope === 'short' ? 'short' : 'medium';
         let chosenIndex = -1;
         let switchScopeTo = null;
         let regenSameScope = false;
@@ -1618,6 +1685,12 @@ async function suggestOutlines(forcedScope = null, forcedRefs = null) {
                     <button type="button" id="kobj-outline-act-add" class="kobj-outline-chip ${selectedAction === 'add' ? 'is-selected' : ''}" data-act="add"${hasExistingTasks ? '' : ' disabled title="기존 시나리오가 없어 새로 생성으로 동작합니다"'}>기존 서사에 추가 생성</button>
                     <button type="button" id="kobj-outline-act-only" class="kobj-outline-chip" data-act="only">목표만 입력</button>
                 </div>
+                <div class="kobj-outline-action-row">
+                    <span class="kobj-outline-action-label">생성 개수:</span>
+                    <button type="button" id="kobj-outline-len-short" class="kobj-outline-chip kobj-outline-len-chip ${selectedLength === 'short' ? 'is-selected' : ''}" data-len="short">짧게 (3~5)</button>
+                    <button type="button" id="kobj-outline-len-medium" class="kobj-outline-chip kobj-outline-len-chip ${selectedLength === 'medium' ? 'is-selected' : ''}" data-len="medium">보통 (6~8)</button>
+                    <button type="button" id="kobj-outline-len-long" class="kobj-outline-chip kobj-outline-len-chip ${selectedLength === 'long' ? 'is-selected' : ''}" data-len="long">길게 (10~15)</button>
+                </div>
                 <div class="kobj-outline-hint">마음에 드는 줄거리를 클릭하면 최종 목표 입력 후 선택한 동작이 자동 실행됩니다. (우측 상단 <strong>저장</strong>으로 이 채팅방에 보관 가능)</div>
                 <div class="kobj-outline-list">${cardsHtml}</div>
             </div>
@@ -1628,12 +1701,19 @@ async function suggestOutlines(forcedScope = null, forcedRefs = null) {
             allowVerticalScrolling: true,
         });
 
-        // DOM이 마운트된 직후 동작 선택·저장·전환·재생성·카드 클릭 이벤트 연결
+        // DOM이 마운트된 직후 동작 선택·생성 개수·저장·전환·재생성·카드 클릭 이벤트 연결
         setTimeout(() => {
-            $('.kobj-outline-chip').on('click', function () {
+            $('.kobj-outline-chip[data-act]').on('click', function () {
                 if ($(this).prop('disabled')) return;
                 selectedAction = String($(this).attr('data-act') || 'new');
-                $('.kobj-outline-chip').removeClass('is-selected');
+                $('.kobj-outline-chip[data-act]').removeClass('is-selected');
+                $(this).addClass('is-selected');
+                $('.kobj-outline-len-chip').prop('disabled', selectedAction === 'only');
+            });
+            $('.kobj-outline-len-chip').on('click', function () {
+                if ($(this).prop('disabled')) return;
+                selectedLength = String($(this).attr('data-len') || 'medium');
+                $('.kobj-outline-len-chip').removeClass('is-selected');
                 $(this).addClass('is-selected');
             });
             $('.kobj-outline-save-btn[data-save-idx]').on('click', function (e) {
@@ -1699,10 +1779,16 @@ async function suggestOutlines(forcedScope = null, forcedRefs = null) {
                 .val(chosenText)
                 .trigger('change');
 
+            const inheritedRefs = {
+                selectedGenres: activeRefs?.selectedGenres || [],
+                selectedMoods: activeRefs?.selectedMoods || [],
+                lengthMode: selectedLength,
+            };
+
             if (selectedAction === 'new') {
-                await generateTasks(activeRefs);
+                await generateTasks(inheritedRefs);
             } else if (selectedAction === 'add') {
-                await generateAdditionalTasks(activeRefs);
+                await generateAdditionalTasks(inheritedRefs);
             } else {
                 if (isTranslatedView) {
                     await applyTranslationView();
@@ -1742,23 +1828,27 @@ async function generateTasks(overrideRefs = null) {
             return;
         }
 
+        const parsedTasks = parseNumberedTaskItems(taskResponse);
+        if (parsedTasks.length === 0) {
+            console.warn('[SuperDuperObjective] generateTasks failed to parse response:', taskResponse);
+            toastr.warning('모델 응답 서식을 인식하지 못해 기존 시나리오를 유지했습니다. 다시 시도해 주세요.', '파싱 실패');
+            return;
+        }
+
         // 생성 덮어쓰기 직전 되돌리기 스냅샷 저장
         pushUndoSnapshot('시나리오 새로 생성');
 
         // Clear all existing objective tasks when generating
         currentObjective.children = [];
-        const numberedListPattern = /^\d+\./;
 
         // Track the first task we add
         let firstTask = null;
 
-        // Create tasks from generated task list
-        for (const task of taskResponse.split('\n').map(x => x.trim())) {
-            if (task.match(numberedListPattern) != null) {
-                const newTask = currentObjective.addTask(task.replace(numberedListPattern, '').trim());
-                if (!firstTask) {
-                    firstTask = newTask;
-                }
+        // Create tasks from parsed task list
+        for (const taskText of parsedTasks) {
+            const newTask = currentObjective.addTask(taskText);
+            if (!firstTask) {
+                firstTask = newTask;
             }
         }
         updateUiTaskList();
@@ -1817,22 +1907,26 @@ async function generateAdditionalTasks(overrideRefs = null) {
             return;
         }
 
+        const parsedTasks = parseNumberedTaskItems(taskResponse);
+        if (parsedTasks.length === 0) {
+            console.warn('[SuperDuperObjective] generateAdditionalTasks failed to parse response:', taskResponse);
+            toastr.warning('추가 시나리오 응답 서식을 인식하지 못해 기존 목록을 유지했습니다. 다시 시도해 주세요.', '파싱 실패');
+            return;
+        }
+
         // 추가 생성 직전 되돌리기 스냅샷 저장
         pushUndoSnapshot('시나리오 추가 생성');
 
         const initialTaskCount = currentObjective.children.length;
-        const numberedListPattern = /^\d+\./;
 
         // Track the first new task we add
         let firstNewTask = null;
 
         // Add new tasks to the existing list
-        for (const task of taskResponse.split('\n').map(x => x.trim())) {
-            if (task.match(numberedListPattern) != null) {
-                const newTask = currentObjective.addTask(task.replace(numberedListPattern, '').trim());
-                if (!firstNewTask) {
-                    firstNewTask = newTask;
-                }
+        for (const taskText of parsedTasks) {
+            const newTask = currentObjective.addTask(taskText);
+            if (!firstNewTask) {
+                firstNewTask = newTask;
             }
         }
 
