@@ -2001,3 +2001,47 @@ dialog.popup:has(.kobj-outline-modal) .popup-controls,
     white-space: normal;
     word-break: keep-all;
 }
+
+/* 테마 체크박스 :focus 흰색 덮어쓰기 방지 (확장 팝업·모달 내부 한정) */
+#kobj-popup input[type="checkbox"],
+#kobj-popup input[type="checkbox"]:checked,
+#kobj-popup input[type="checkbox"]:hover,
+#kobj-popup input[type="checkbox"]:focus,
+#kobj-popup input[type="checkbox"]:focus-visible,
+#kobj-popup input[type="checkbox"]:active,
+.kobj-outline-modal input[type="checkbox"],
+.kobj-scope-modal input[type="checkbox"] {
+    appearance: auto !important;
+    -webkit-appearance: checkbox !important;
+    accent-color: #0969da !important;
+    background: transparent !important;
+    background-color: transparent !important;
+    background-image: none !important;
+    box-shadow: none !important;
+    filter: none !important;
+    opacity: 1 !important;
+    width: 16px !important;
+    height: 16px !important;
+    min-width: 16px !important;
+    min-height: 16px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+#kobj-popup input[type="checkbox"]::before,
+#kobj-popup input[type="checkbox"]::after,
+.kobj-outline-modal input[type="checkbox"]::before,
+.kobj-outline-modal input[type="checkbox"]::after,
+.kobj-scope-modal input[type="checkbox"]::before,
+.kobj-scope-modal input[type="checkbox"]::after {
+    display: none !important;
+    content: none !important;
+}
+
+#kobj-popup input[type="checkbox"]:focus-visible {
+    outline: 2px solid rgba(9, 105, 218, 0.4) !important;
+    outline-offset: 2px !important;
+}
