@@ -300,7 +300,7 @@ const defaultPrompts = {
     'completedTasks': `Previously completed story beats: {{completedTasks}}\nUse these as continuity references. Preserve established consequences without replaying completed events. Actual narrative history takes precedence over planning descriptions.`,
     'upcomingTasks': `Upcoming planned story beats: {{upcomingTasks}}\nUse these for long-term narrative coherence and pacing only. Do not prematurely execute, reveal, or treat them as established events or character knowledge.`,
     'additionalTasks': `Generate additional numbered story beats that extend the existing narrative in relation to the objective: "{{objective}}". If the objective has already been achieved, develop its consequences or natural continuation rather than repeating or reopening it without cause.\nWrite all generated story beats in English, regardless of the input language.\nContinue from the established narrative and latest relationship state. Use existing beats as planning context, not as immutable facts. Keep each beat concrete, playable, and causally grounded in established characters, motivations, and world elements. Avoid repeating completed or already planned events.\n${NON_SANITIZE_CLAUSE}\n\nExisting beats:\n{{existingTasks}}\n\nContinue the numbering from where the list left off.\nOutput only a plain-text numbered list (1., 2., 3., etc.), one item per line, without Markdown, headings, or commentary.`,
-    'suggestOutlines': `Based on the character context and active lorebook, propose 3 distinct story outlines. Treat the background snapshot only as reference for current relationships—do NOT continue or resolve the immediately preceding scene.\nWrite all generated story outlines in English, regardless of the input language.\nDraw inspiration from classic dramatic setups in novels, films, TV dramas, and story-driven games, adapting them naturally to {{char}} and {{user}}'s world rather than copying literally. Ground every proposal in concrete people, places, duties, or personal flaws from the character sheet and lorebook, avoiding generic filler (like unmotivated assassins or mysterious letters).\nMake the 3 proposals meaningfully different in narrative direction.\n${NON_SANITIZE_CLAUSE}\n\nOutput only a plain-text numbered list (1., 2., 3., etc.), one item per line, without Markdown, headings, or commentary.`
+    'suggestOutlines': `Based on the character context, persona, and active lorebook, propose 3 distinct story outlines.\nWrite all generated story outlines in English, regardless of the input language.\nDraw directly from familiar storylines, episodes, quests, tropes, and narrative conventions in existing popular works, including Korean romance-fantasy and genre web novels and webtoons, Western fantasy, romance, and noir fiction, films, television series, and narrative-driven games.\nChoose references appropriate to the selected genre and tone, or fit the established character and world freely if none are selected. Creatively adapt their storytelling patterns to {{char}}, {{user}}, and their world without directly reproducing existing plots.\nStories may develop through everyday life, shared experiences, romance, humor, gradual changes, adventure, or conflict—let the selected genre, tone, and setting decide the intensity. Dramatic incidents, crises, and major turning points are optional, neither forced nor forbidden.\nFavor the entertaining storytelling found in actual published fiction over generic AI-generated plot formulas. Avoid contrived conflict and unnecessary escalation.\n${NON_SANITIZE_CLAUSE}\n\nOutput only a plain-text numbered list (1., 2., 3., etc.), one item per line, without Markdown, headings, or commentary.`
 };
 
 function getCustomPromptBase(name) {
@@ -492,32 +492,40 @@ function ensureGenRefSettings() {
     return refs;
 }
 
-function buildGenRefPromptSuffix(isSubMode = false) {
-    const refs = ensureGenRefSettings();
+function buildGenRefPromptSuffix(isSubMode = false, overrideRefs = null, includeLength = true) {
+    const baseRefs = ensureGenRefSettings();
+    const useOverride = Boolean(
+        overrideRefs &&
+        Array.isArray(overrideRefs.selectedGenres) &&
+        Array.isArray(overrideRefs.selectedMoods)
+    );
+    const selectedGenres = useOverride ? overrideRefs.selectedGenres : baseRefs.selectedGenres;
+    const selectedMoods = useOverride ? overrideRefs.selectedMoods : baseRefs.selectedMoods;
+
     const genreMap = new Map([
         ...KOBJ_GENRE_PRESETS.map(g => [g.label, g.en]),
-        ...refs.customGenres.map(g => [g.label, g.en]),
+        ...baseRefs.customGenres.map(g => [g.label, g.en]),
     ]);
     const moodMap = new Map([
         ...KOBJ_MOOD_PRESETS.map(m => [m.label, m.en]),
-        ...refs.customMoods.map(m => [m.label, m.en]),
+        ...baseRefs.customMoods.map(m => [m.label, m.en]),
     ]);
 
-    const genresEn = refs.selectedGenres.map(g => genreMap.get(g) || g).filter(Boolean);
-    const moodsEn = refs.selectedMoods.map(m => moodMap.get(m) || m).filter(Boolean);
+    const genresEn = selectedGenres.map(g => genreMap.get(g) || g).filter(Boolean);
+    const moodsEn = selectedMoods.map(m => moodMap.get(m) || m).filter(Boolean);
 
     const lines = [];
-    if (!isSubMode) {
-        const lenKey = refs.lengthMode || 'medium';
+    if (includeLength && !isSubMode) {
+        const lenKey = baseRefs.lengthMode || 'medium';
         if (KOBJ_LENGTH_PROMPTS[lenKey]) {
             lines.push(KOBJ_LENGTH_PROMPTS[lenKey]);
         }
     }
     if (genresEn.length > 0) {
-        lines.push(`Reference Genre: ${genresEn.join(', ')}. Tailor the plot beats, pacing, and conflicts to fit these genres.`);
+        lines.push(`Reference Genre: ${genresEn.join(', ')}. Tailor the story direction, pacing, and tone to fit these genres.`);
     }
     if (moodsEn.length > 0) {
-        lines.push(`Reference Mood/Tone: ${moodsEn.join(', ')}. Reflect this emotional atmosphere throughout the tasks.`);
+        lines.push(`Reference Mood/Tone: ${moodsEn.join(', ')}. Reflect this emotional atmosphere naturally.`);
     }
     return lines.length > 0 ? `\n\n${lines.join('\n')}` : '';
 }
@@ -855,6 +863,71 @@ async function fetchJevModels() {
     toastr.info(`플러그인 없음 — 최신 기본 모델(${jev.selectedModels[providerKey]})을 적용했습니다.`);
 }
 
+function getChatOutlineState() {
+    const ctx = getContext();
+    const chat = Array.isArray(ctx?.chat) ? ctx.chat : [];
+    const nonSystem = chat.filter(m => m && !m.is_system && String(m.mes || '').trim());
+    const hasUserTurn = nonSystem.some(m => m.is_user);
+    const isBrandNew = !hasUserTurn;
+    const char = ctx?.characters?.[ctx?.characterId];
+    const openingGreeting = isBrandNew
+        ? String(nonSystem[0]?.mes || char?.first_mes || '').trim()
+        : '';
+    return { isBrandNew, openingGreeting };
+}
+
+// 줄거리 제안 출력 파싱 (마크다운 볼드/불릿/변형 번호 허용 + 메타 발언·설명문 오인 방지)
+function parseOutlineProposals(rawResponse) {
+    const cleaned = stripThinkTags(rawResponse);
+    if (!cleaned) return [];
+
+    const lines = cleaned.split('\n');
+    const items = [];
+    let current = null;
+    let sawBlankAfterItem = false;
+
+    // 1., 1), 1:, 1 -, **1.**, - 1., * **1)** 등 다양한 번호 목록 시작 허용
+    const numberedStartRe = /^\s*(?:[-*•]\s+)?(?:\*\*|__)?\s*(\d{1,2})\s*(?:[.):]|-(?=\s))\s*(?:\*\*|__)?\s*(.*)$/;
+    const metaFooterRe = /^(?:note|notes|tip|summary|explanation|let me know|hope this helps|which one|feel free|참고|설명)\b[:\s-]*/i;
+
+    for (const rawLine of lines) {
+        const trimmed = rawLine.trim();
+        if (!trimmed) {
+            if (current !== null) sawBlankAfterItem = true;
+            continue;
+        }
+        if (/^```/.test(trimmed)) continue;
+
+        const match = rawLine.match(numberedStartRe);
+        if (match) {
+            const num = parseInt(match[1], 10);
+            const body = (match[2] || '').trim();
+            if (num >= 1 && num <= 9 && body) {
+                if (current !== null) items.push(current);
+                current = body;
+                sawBlankAfterItem = false;
+                continue;
+            }
+        }
+
+        // 번호가 시작된 뒤 빈 줄 없이 이어지는 본문만 현재 항목에 합치고, 빈 줄 뒤 메타 설명은 무시
+        if (current !== null && !sawBlankAfterItem && !metaFooterRe.test(trimmed) && !/^#{1,6}\s/.test(trimmed)) {
+            current = `${current} ${trimmed}`;
+        }
+    }
+    if (current !== null) items.push(current);
+
+    return items
+        .map(item => item
+            .replace(/^\*{1,2}([^*]+)\*{1,2}\s*[-:]\s*/, '$1: ')
+            .replace(/^["'“”]+|["'“”]+$/g, '')
+            .replace(/\s+/g, ' ')
+            .trim()
+        )
+        .filter(item => item.length >= 12)
+        .slice(0, 3);
+}
+
 async function callModelWithProfileOrDefault(prompt, mode = 'gen') {
     let profileId = '';
     if (mode === 'check') {
@@ -885,40 +958,50 @@ async function callModelWithProfileOrDefault(prompt, mode = 'gen') {
         }
     }
 
-    // 생성/줄거리 제안 시 WeaveKit·로어북·최근 대화 컨텍스트 준비
+    // 생성/줄거리 제안 시 WeaveKit·로어북·최근 대화(또는 신규 채팅 시작 상태) 컨텍스트 준비
     let enrichedMainPrompt = prompt;
     let profileContent = prompt;
     if (mode !== 'check') {
         const charCtxInfo = await getCharacterContextForGeneration();
+        const outlineState = mode === 'outline' ? getChatOutlineState() : { isBrandNew: false, openingGreeting: '' };
         const recentChatCount = mode === 'outline' ? 3 : 8;
-        const recentChat = getRecentChatContextText(recentChatCount);
-        const completedSummary = mode === 'outline' ? getCompletedBeatsSummaryForOutline() : '';
+        const recentChat = outlineState.isBrandNew ? '' : getRecentChatContextText(recentChatCount);
+        const completedSummary = (mode === 'outline' && !outlineState.isBrandNew) ? getCompletedBeatsSummaryForOutline() : '';
 
         const profileParts = [];
         if (charCtxInfo.text) profileParts.push(`[Character, Persona & Lorebook Context]\n${charCtxInfo.text}`);
-        if (completedSummary) {
-            const sumHeader = mode === 'outline'
-                ? '[Background Reference Only — Recent Completed Beats]'
-                : '[Completed Story Beats]';
-            profileParts.push(`${sumHeader}\n${completedSummary}`);
-        }
-        if (recentChat) {
-            const chatHeader = mode === 'outline'
-                ? '[Background Reference Only — Current Relationship Snapshot]'
-                : '[Recent Conversation]';
-            profileParts.push(`${chatHeader}\n${recentChat}`);
+        if (mode === 'outline' && outlineState.isBrandNew) {
+            profileParts.push('[Story State: Brand-New Story Start]\nNo conversation between {{user}} and {{char}} has happened yet. Treat the character sheet, persona, lorebook, and opening greeting as the starting point. Do not assume or invent non-existent past events or prior relationship developments.');
+            if (outlineState.openingGreeting) {
+                profileParts.push(`[Opening Greeting]\n${outlineState.openingGreeting}`);
+            }
+        } else {
+            if (completedSummary) {
+                const sumHeader = mode === 'outline'
+                    ? '[Background Reference Only — Recent Completed Beats]'
+                    : '[Completed Story Beats]';
+                profileParts.push(`${sumHeader}\n${completedSummary}`);
+            }
+            if (recentChat) {
+                const chatHeader = mode === 'outline'
+                    ? '[Background Reference Only — Current Relationship Snapshot]'
+                    : '[Recent Conversation]';
+                profileParts.push(`${chatHeader}\n${recentChat}`);
+            }
         }
         if (profileParts.length > 0) {
             profileContent = `${profileParts.join('\n\n')}\n\n${prompt}`;
         }
 
-        // 메인 모델(generateQuietPrompt) 사용 시에도 WeaveKit 시트/미트리거 로어북/완료 서사가 누락되지 않도록 보강
+        // 메인 모델(generateQuietPrompt)은 기본 캐릭터 카드와 현재 채팅(첫 인삿말 포함)을 이미 포함하므로 중복 주입 방지
         const mainParts = [];
         if ((charCtxInfo.hasWeaveKit || charCtxInfo.hasLorebook) && charCtxInfo.text) {
             mainParts.push(`[Active Character & Lorebook Context]\n${charCtxInfo.text}`);
         }
-        if (completedSummary) {
-            mainParts.push(`[Completed Story Beats]\n${completedSummary}`);
+        if (mode === 'outline' && outlineState.isBrandNew) {
+            mainParts.push('[Story State: Brand-New Story Start]\nNo conversation between {{user}} and {{char}} has happened yet. Base proposals on the character sheet, persona, lorebook, and opening greeting already in context. Do not assume or invent non-existent past events or prior relationship developments.');
+        } else if (completedSummary) {
+            mainParts.push(`[Background Reference Only — Recent Completed Beats]\n${completedSummary}`);
         }
         if (mainParts.length > 0) {
             enrichedMainPrompt = `${mainParts.join('\n\n')}\n\n${prompt}`;
@@ -1061,13 +1144,13 @@ function getCompletedBeatsSummaryForOutline() {
 const KOBJ_OUTLINE_SCOPES = {
     short: {
         label: '단기 에피소드',
-        desc: '1개 완결된 에피소드 중심의 짧은 호흡',
-        promptSuffix: '\n\n[Outline Scope: Short Episode]\nPropose a single complete episode centered on one main situation or event (including its immediate catalyst and aftermath). Write 1-2 concrete sentences.',
+        desc: '하나의 상황·경험·활동 또는 에피소드 중심 (1~2문장)',
+        promptSuffix: '\n\n[Outline Scope: Short Episode]\nFocus each outline on one situation, shared activity, experience, or episode. Write 1-2 concrete sentences.',
     },
     arc: {
         label: '장편 서사 아크',
-        desc: '서로 다른 날·장소·상황의 3~4개 별개 사건이 이어지는 큰 서사',
-        promptSuffix: '\n\n[Outline Scope: Multi-Episode Story Arc]\nPropose a long-term story arc spanning 3-4 distinct incidents occurring across different days, locations, or situations—NEVER stretch one single incident (preparation -> event -> aftermath) into multiple sentences. Each sentence must introduce a genuinely new, separate event triggered by the fallout of the previous one. Write 3-4 broad sentences.',
+        desc: '시간·장소·활동·관계 변화에 걸친 3~4개 주요 서사 전개 (3~4문장)',
+        promptSuffix: '\n\n[Outline Scope: Multi-Event Story Arc]\nOutline a broad story arc spanning 3-4 major narrative developments across changes in time, place, activity, or relationship—never stretch a single episode into preparation, event, and aftermath. Dramatic conflict is optional; everyday life, slow life, or gradual relationship arcs are equally valid when suited to the genre and tone. Leave scene-level details to later beat generation. Write 3-4 broad sentences.',
     },
 };
 
@@ -1317,7 +1400,7 @@ async function openSavedOutlinesModal() {
     }
 }
 
-function chooseOutlineScopePopup() {
+function chooseOutlineScopePopup(initialRefs = null) {
     return new Promise((resolve) => {
         let settled = false;
         const finish = (val) => {
@@ -1326,12 +1409,49 @@ function chooseOutlineScopePopup() {
             resolve(val);
         };
 
+        const baseRefs = ensureGenRefSettings();
+        const selectedGenres = new Set(
+            Array.isArray(initialRefs?.selectedGenres) ? initialRefs.selectedGenres : baseRefs.selectedGenres
+        );
+        const selectedMoods = new Set(
+            Array.isArray(initialRefs?.selectedMoods) ? initialRefs.selectedMoods : baseRefs.selectedMoods
+        );
+
+        const allGenres = [...KOBJ_GENRE_PRESETS, ...baseRefs.customGenres];
+        const allMoods = [...KOBJ_MOOD_PRESETS, ...baseRefs.customMoods];
+        const esc = (s) => String(s || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+
+        const genreChipsHtml = allGenres.map(g => `
+            <button type="button" class="kobj-scope-ref-chip ${selectedGenres.has(g.label) ? 'is-selected' : ''}" data-ref-kind="genre" data-ref-label="${esc(g.label)}">${esc(g.label)}</button>
+        `).join('');
+        const moodChipsHtml = allMoods.map(m => `
+            <button type="button" class="kobj-scope-ref-chip ${selectedMoods.has(m.label) ? 'is-selected' : ''}" data-ref-kind="mood" data-ref-label="${esc(m.label)}">${esc(m.label)}</button>
+        `).join('');
+
         const html = `
             <div class="kobj-scope-modal">
                 <div class="kobj-scope-guide">
                     <strong>사용 방법</strong><br>
-                    ① 아래에서 원하는 호흡을 선택하면 AI가 현재 서사·설정에 맞는 줄거리 3개를 제안합니다.<br>
-                    ② 마음에 드는 줄거리를 클릭하면 <strong>최종 목표 입력 + 시나리오 생성</strong>까지 한 번에 진행됩니다. (마음에 드는 후보는 저장함에 보관할 수 있습니다.)
+                    ① 아래에서 이번 추천에만 적용할 장르·분위기를 고른 뒤(미선택 시 자유 추천, 메인 설정은 변경되지 않음) 호흡을 선택하세요.<br>
+                    ② 마음에 드는 줄거리를 클릭하면 <strong>최종 목표 입력 + 시나리오 생성</strong>까지 해당 장르·분위기를 이어받아 한 번에 진행됩니다.
+                </div>
+                <div class="kobj-scope-refs">
+                    <div class="kobj-scope-ref-head">
+                        <span class="kobj-scope-ref-title">이번 추천 장르 · 분위기 (선택 사항)</span>
+                        <button type="button" id="kobj-scope-refs-clear" class="kobj-outline-save-btn">선택 초기화</button>
+                    </div>
+                    <div class="kobj-scope-ref-group">
+                        <span class="kobj-scope-ref-label">장르</span>
+                        <div class="kobj-scope-ref-list">${genreChipsHtml}</div>
+                    </div>
+                    <div class="kobj-scope-ref-group">
+                        <span class="kobj-scope-ref-label">분위기</span>
+                        <div class="kobj-scope-ref-list">${moodChipsHtml}</div>
+                    </div>
                 </div>
                 <div class="kobj-scope-list">
                     <button type="button" id="kobj-scope-btn-short" class="kobj-scope-card">
@@ -1346,18 +1466,40 @@ function chooseOutlineScopePopup() {
             </div>
         `;
 
-        const popupPromise = callGenericPopup(html, POPUP_TYPE.TEXT, '줄거리 호흡 선택', {
-            wide: false,
-            allowVerticalScrolling: false,
+        const popupPromise = callGenericPopup(html, POPUP_TYPE.TEXT, '줄거리 호흡 · 장르 선택', {
+            wide: true,
+            allowVerticalScrolling: true,
+        });
+
+        const getPickedRefs = () => ({
+            selectedGenres: [...selectedGenres],
+            selectedMoods: [...selectedMoods],
         });
 
         setTimeout(() => {
+            $('.kobj-scope-ref-chip').on('click', function () {
+                const kind = String($(this).attr('data-ref-kind') || '');
+                const label = String($(this).attr('data-ref-label') || '');
+                const targetSet = kind === 'genre' ? selectedGenres : selectedMoods;
+                if (targetSet.has(label)) {
+                    targetSet.delete(label);
+                    $(this).removeClass('is-selected');
+                } else {
+                    targetSet.add(label);
+                    $(this).addClass('is-selected');
+                }
+            });
+            $('#kobj-scope-refs-clear').on('click', () => {
+                selectedGenres.clear();
+                selectedMoods.clear();
+                $('.kobj-scope-ref-chip').removeClass('is-selected');
+            });
             $('#kobj-scope-btn-short').on('click', () => {
-                finish('short');
+                finish({ scope: 'short', refs: getPickedRefs() });
                 $('.popup-button-ok, .popup_ok, .popup-close').filter(':visible').first().trigger('click');
             });
             $('#kobj-scope-btn-arc').on('click', () => {
-                finish('arc');
+                finish({ scope: 'arc', refs: getPickedRefs() });
                 $('.popup-button-ok, .popup_ok, .popup-close').filter(':visible').first().trigger('click');
             });
         }, 40);
@@ -1366,11 +1508,16 @@ function chooseOutlineScopePopup() {
     });
 }
 
-async function suggestOutlines(forcedScope = null) {
-    const scope = (forcedScope === 'short' || forcedScope === 'arc')
-        ? forcedScope
-        : await chooseOutlineScopePopup();
-    if (!scope) return;
+async function suggestOutlines(forcedScope = null, forcedRefs = null) {
+    let scope = (forcedScope === 'short' || forcedScope === 'arc') ? forcedScope : null;
+    let activeRefs = forcedRefs;
+
+    if (!scope) {
+        const picked = await chooseOutlineScopePopup(forcedRefs);
+        if (!picked || !picked.scope) return;
+        scope = picked.scope;
+        activeRefs = picked.refs;
+    }
 
     const scopeCfg = KOBJ_OUTLINE_SCOPES[scope];
     const btn = $('#kobj-suggest-outlines');
@@ -1380,17 +1527,12 @@ async function suggestOutlines(forcedScope = null) {
 
     try {
         const template = objectivePrompts.suggestOutlines || defaultPrompts.suggestOutlines;
-        const prompt = substituteParamsPrompts(template, false) + scopeCfg.promptSuffix + buildGenRefPromptSuffix(false);
+        const prompt = substituteParamsPrompts(template, false)
+            + scopeCfg.promptSuffix
+            + buildGenRefPromptSuffix(false, activeRefs, false);
         const rawResponse = await callModelWithProfileOrDefault(prompt, 'outline');
 
-        const numberedPattern = /^\d+[.)]\s*/;
-        const proposals = String(rawResponse || '')
-            .split('\n')
-            .map(line => line.trim())
-            .filter(line => numberedPattern.test(line))
-            .map(line => line.replace(numberedPattern, '').trim())
-            .filter(Boolean)
-            .slice(0, 3);
+        const proposals = parseOutlineProposals(rawResponse);
 
         if (proposals.length === 0) {
             toastr.warning('제안할 줄거리를 파싱하지 못했습니다. 다시 시도해주세요.');
@@ -1422,6 +1564,14 @@ async function suggestOutlines(forcedScope = null) {
         let switchScopeTo = null;
         let regenSameScope = false;
 
+        const pickedLabels = [
+            ...(activeRefs?.selectedGenres || []),
+            ...(activeRefs?.selectedMoods || []),
+        ];
+        const refBadgeHtml = pickedLabels.length > 0
+            ? `<span class="kobj-outline-ref-summary">${esc(pickedLabels.join(' · '))}</span>`
+            : `<span class="kobj-outline-ref-summary">자유 추천</span>`;
+
         const cardsHtml = proposals.map((enText, idx) => {
             const koText = koTranslations[idx] || '(번역 실패 — 아래 영어 원문을 확인하세요)';
             return `
@@ -1446,7 +1596,10 @@ async function suggestOutlines(forcedScope = null) {
         const modalHtml = `
             <div class="kobj-outline-modal">
                 <div class="kobj-outline-toolbar">
-                    <span class="kobj-outline-scope-badge">${esc(scopeCfg.label)}</span>
+                    <div class="kobj-outline-tool-group">
+                        <span class="kobj-outline-scope-badge">${esc(scopeCfg.label)}</span>
+                        ${refBadgeHtml}
+                    </div>
                     <div class="kobj-outline-tool-group">
                         <button type="button" id="kobj-outline-save-all" class="kobj-outline-tool-btn">
                             <i class="fa-regular fa-bookmark"></i> ${proposals.length}개 모두 저장
@@ -1529,10 +1682,10 @@ async function suggestOutlines(forcedScope = null) {
         await popupPromise;
 
         if (regenSameScope) {
-            return suggestOutlines(scope);
+            return suggestOutlines(scope, activeRefs);
         }
         if (switchScopeTo) {
-            return suggestOutlines(switchScopeTo);
+            return suggestOutlines(switchScopeTo, activeRefs);
         }
 
         if (chosenIndex >= 0 && proposals[chosenIndex]) {
@@ -1547,9 +1700,9 @@ async function suggestOutlines(forcedScope = null) {
                 .trigger('change');
 
             if (selectedAction === 'new') {
-                await generateTasks();
+                await generateTasks(activeRefs);
             } else if (selectedAction === 'add') {
-                await generateAdditionalTasks();
+                await generateAdditionalTasks(activeRefs);
             } else {
                 if (isTranslatedView) {
                     await applyTranslationView();
@@ -1565,7 +1718,7 @@ async function suggestOutlines(forcedScope = null) {
     }
 }
 
-async function generateTasks() {
+async function generateTasks(overrideRefs = null) {
     if (isGeneratingTasks) {
         isGenerationCancelled = true;
         setGeneratingUiState(false);
@@ -1580,7 +1733,7 @@ async function generateTasks() {
         const baseTemplate = isSubMode
             ? (objectivePrompts.createSubTask || defaultPrompts.createSubTask)
             : objectivePrompts.createTask;
-        const prompt = substituteParamsPrompts(baseTemplate, false) + buildGenRefPromptSuffix(isSubMode);
+        const prompt = substituteParamsPrompts(baseTemplate, false) + buildGenRefPromptSuffix(isSubMode, overrideRefs, true);
         console.log('Generating tasks for objective with prompt');
         toastr.info('목표에 맞는 시나리오를 생성하고 있습니다...', '잠시만 기다려주세요');
         const taskResponse = await callModelWithProfileOrDefault(prompt, 'gen');
@@ -1626,7 +1779,7 @@ async function generateTasks() {
 }
 
 // Generate additional tasks without clearing existing ones
-async function generateAdditionalTasks() {
+async function generateAdditionalTasks(overrideRefs = null) {
     if (isGeneratingTasks) {
         isGenerationCancelled = true;
         setGeneratingUiState(false);
@@ -1636,7 +1789,7 @@ async function generateAdditionalTasks() {
 
     // If there are no existing tasks, just use the regular generate function
     if (!currentObjective || currentObjective.children.length === 0) {
-        return generateTasks();
+        return generateTasks(overrideRefs);
     }
 
     isGenerationCancelled = false;
@@ -1654,7 +1807,7 @@ async function generateAdditionalTasks() {
         additionalPrompt = additionalPrompt.replace(/{{objective}}/gi, currentObjective?.description ?? '');
 
         const isSubMode = Boolean(currentObjective && currentObjective.parentId !== '');
-        additionalPrompt = substituteParamsPrompts(additionalPrompt, false) + buildGenRefPromptSuffix(isSubMode);
+        additionalPrompt = substituteParamsPrompts(additionalPrompt, false) + buildGenRefPromptSuffix(isSubMode, overrideRefs, true);
 
         console.log('Generating additional tasks for objective');
         toastr.info('추가 시나리오를 생성하고 있습니다...', '잠시만 기다려주세요');

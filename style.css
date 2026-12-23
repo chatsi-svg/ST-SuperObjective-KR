@@ -1916,3 +1916,88 @@ dialog.popup:has(.kobj-outline-modal) .popup-controls,
     opacity: 0.45;
     cursor: not-allowed;
 }
+
+/* 줄거리 호흡 선택 팝업 내 임시 장르·분위기 선택 */
+.kobj-scope-refs {
+    border: 1px solid #d0d7de;
+    border-radius: 10px;
+    padding: 10px 12px;
+    background: #f8fafc;
+    margin-bottom: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.kobj-scope-ref-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.kobj-scope-ref-title {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #1f2328;
+}
+
+.kobj-scope-ref-group {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.kobj-scope-ref-label {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #57606a;
+}
+
+.kobj-scope-ref-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.kobj-scope-ref-chip {
+    padding: 4px 9px;
+    border-radius: 999px;
+    border: 1px solid #d0d7de;
+    background: #ffffff;
+    color: #1f2328;
+    font-size: 12px;
+    line-height: 1.2;
+    cursor: pointer;
+    white-space: nowrap;
+    word-break: keep-all;
+    flex-shrink: 0;
+    transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.kobj-scope-ref-chip:hover {
+    border-color: #0969da;
+    color: #0969da;
+}
+
+.kobj-scope-ref-chip.is-selected {
+    border-color: #0969da;
+    background: #0969da;
+    color: #ffffff;
+    font-weight: 600;
+}
+
+.kobj-outline-ref-summary {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    color: #57606a;
+    background: #ffffff;
+    border: 1px solid #d0d7de;
+    max-width: 100%;
+    white-space: normal;
+    word-break: keep-all;
+}
