@@ -65,8 +65,48 @@ function extractTranslatedText(data) {
     return '';
 }
 
-async function translateTextToKorean(text) {
-    const trimmed = (text || '').trim();
+function splitTextForTranslation(text, maxChunkLen = 900) {
+    const paragraphs = String(text || '').split('\n');
+    const chunks = [];
+    let current = '';
+
+    const pushCurrent = () => {
+        if (current) {
+            chunks.push(current);
+            current = '';
+        }
+    };
+
+    for (const para of paragraphs) {
+        if (para.length > maxChunkLen) {
+            pushCurrent();
+            // 아주 긴 단일 문단은 문장 경계 기준으로 분할
+            const sentences = para.match(/[^.!?]+[.!?]*\s*/g) || [para];
+            let sub = '';
+            for (const s of sentences) {
+                if (sub && (sub.length + s.length > maxChunkLen)) {
+                    chunks.push(sub.trim());
+                    sub = s;
+                } else {
+                    sub += s;
+                }
+            }
+            if (sub.trim()) chunks.push(sub.trim());
+            continue;
+        }
+        const candidate = current ? `${current}\n${para}` : para;
+        if (candidate.length > maxChunkLen && current) {
+            pushCurrent();
+            current = para;
+        } else {
+            current = candidate;
+        }
+    }
+    pushCurrent();
+    return chunks;
+}
+
+async function translateSingleChunkToKorean(trimmed) {
     if (!trimmed) return { ok: true, text: trimmed };
     if (translationCache.has(trimmed)) {
         return { ok: true, text: translationCache.get(trimmed) };
@@ -114,9 +154,35 @@ async function translateTextToKorean(text) {
     return { ok: false, text: trimmed };
 }
 
+async function translateTextToKorean(text) {
+    const trimmed = (text || '').trim();
+    if (!trimmed) return { ok: true, text: trimmed };
+    if (translationCache.has(trimmed)) {
+        return { ok: true, text: translationCache.get(trimmed) };
+    }
+
+    // 긴 텍스트(그리팅 본문 등)는 900자 이하 청크로 자동 분할 후 병렬 번역
+    if (trimmed.length > 900) {
+        const chunks = splitTextForTranslation(trimmed, 900);
+        const results = await Promise.all(chunks.map(c => translateSingleChunkToKorean(c.trim())));
+        const anyOk = results.some(r => r.ok);
+        const merged = results.map((r, i) => (r.ok ? r.text : chunks[i])).join('\n');
+        if (anyOk) {
+            translationCache.set(trimmed, merged);
+            return { ok: true, text: merged };
+        }
+        return { ok: false, text: trimmed };
+    }
+
+    return translateSingleChunkToKorean(trimmed);
+}
+
 async function applyTranslationView() {
     const btn = $('#kobj-translate-btn');
     btn.toggleClass('is-active', isTranslatedView);
+
+    // 그리팅 연결 탭 목록(미리보기 + 펼쳐진 본문) 번역/원문 실시간 동기화
+    applyTranslationToGreetingList();
 
     // 최종 목표 입력칸(#objective-text) 번역 보기 연동 (포커스 중에는 건드리지 않고, 클릭 시 즉시 편집 가능)
     const objInput = $('#objective-text');
@@ -4554,7 +4620,11 @@ async function outputGreetingToChat(greetingIndex, fallbackText = '') {
                 mes: renderedText,
                 extra: {},
             };
-            if (avatar) mesObj.force_avatar = avatar;
+            // 1:1 캐릭터 채팅에서는 SillyTavern이 현재 캐릭터 아바타를 자동 매칭하므로 force_avatar 생략,
+            // 그룹챗일 때만 올바른 썸네일 경로 사용
+            if (selected_group && avatar) {
+                mesObj.force_avatar = `/thumbnail?type=avatar&file=${encodeURIComponent(avatar)}`;
+            }
             ctx.chat.push(mesObj);
             ctx.addOneMessage(mesObj);
             if (typeof ctx.saveChat === 'function') {
@@ -4639,6 +4709,40 @@ function syncGreetingOrderState() {
         }
     }
     return greetings;
+}
+
+function applyTranslationToGreetingList() {
+    const listEl = $('#kobj-greeting-list');
+    if (listEl.length === 0) return;
+    const greetings = getCharacterGreetings();
+    const byIdx = new Map(greetings.map(g => [g.index, g]));
+
+    listEl.children('.kobj-greeting-item').each(function () {
+        const idx = parseInt(String($(this).attr('data-greeting-index')), 10);
+        const g = byIdx.get(idx);
+        if (!g) return;
+        const previewRaw = makeShortGreetingPreview(g.text, 70);
+        const previewEl = $(this).find('.kobj-greeting-preview');
+        const detailEl = $(this).find('.kobj-greeting-detail');
+
+        if (!isTranslatedView) {
+            previewEl.text(previewRaw);
+            detailEl.text(g.text);
+        } else {
+            translateTextToKorean(previewRaw).then((res) => {
+                if (res.ok && res.text && isTranslatedView) {
+                    previewEl.text(res.text);
+                }
+            });
+            if (detailEl.is(':visible')) {
+                translateTextToKorean(g.text).then((res) => {
+                    if (res.ok && res.text && isTranslatedView && detailEl.is(':visible')) {
+                        detailEl.text(res.text);
+                    }
+                });
+            }
+        }
+    });
 }
 
 function renderGreetingModePanel() {
