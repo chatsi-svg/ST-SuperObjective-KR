@@ -118,21 +118,23 @@ async function applyTranslationView() {
     const btn = $('#kobj-translate-btn');
     btn.toggleClass('is-active', isTranslatedView);
 
-    // 최종 목표 입력칸(#objective-text) 번역 보기 연동 (원문은 currentObjective.description에 보존)
+    // 최종 목표 입력칸(#objective-text) 번역 보기 연동 (포커스 중에는 건드리지 않고, 클릭 시 즉시 편집 가능)
     const objInput = $('#objective-text');
     const objRaw = currentObjective?.description || '';
     if (objInput.length) {
-        if (!isTranslatedView) {
+        if (!isTranslatedView || !objRaw.trim()) {
             objInput.val(objRaw)
                 .prop('readonly', false)
+                .data('kobj-showing-translation', false)
                 .removeAttr('title')
                 .removeClass('kobj-translated-task');
-        } else if (objRaw.trim()) {
+        } else if (document.activeElement !== objInput[0]) {
             const objRes = await translateTextToKorean(objRaw);
-            if (isTranslatedView) {
+            if (isTranslatedView && document.activeElement !== objInput[0]) {
                 objInput.val(objRes.text)
-                    .prop('readonly', true)
-                    .attr('title', `원문: ${objRaw}`)
+                    .prop('readonly', false)
+                    .data('kobj-showing-translation', true)
+                    .attr('title', `클릭해서 직접 편집 가능 | 원문: ${objRaw}`)
                     .addClass('kobj-translated-task');
             }
         }
@@ -1466,7 +1468,7 @@ async function openSavedOutlinesModal() {
     }
 }
 
-function chooseOutlineScopePopup(initialRefs = null) {
+function chooseOutlineScopePopup(initialRefs = null, initialHint = '') {
     return new Promise((resolve) => {
         let settled = false;
         const finish = (val) => {
@@ -1502,8 +1504,8 @@ function chooseOutlineScopePopup(initialRefs = null) {
             <div class="kobj-scope-modal">
                 <div class="kobj-scope-guide">
                     <strong>사용 방법</strong><br>
-                    ① 아래에서 이번 추천에만 적용할 장르·분위기를 고른 뒤(미선택 시 자유 추천, 메인 설정은 변경되지 않음) 호흡을 선택하세요.<br>
-                    ② 마음에 드는 줄거리를 클릭하면 <strong>최종 목표 입력 + 시나리오 생성</strong>까지 해당 장르·분위기를 이어받아 한 번에 진행됩니다.
+                    ① 아래에서 이번 추천에만 적용할 장르·분위기와 참고 흐름을 입력한 뒤(비워두면 자유 추천, 메인 설정 미변경) 호흡을 선택하세요.<br>
+                    ② 마음에 드는 줄거리를 클릭하면 <strong>최종 목표 입력 + 시나리오 생성</strong>까지 한 번에 진행됩니다.
                 </div>
                 <div class="kobj-scope-refs">
                     <div class="kobj-scope-ref-head">
@@ -1518,6 +1520,10 @@ function chooseOutlineScopePopup(initialRefs = null) {
                         <span class="kobj-scope-ref-label">분위기</span>
                         <div class="kobj-scope-ref-list">${moodChipsHtml}</div>
                     </div>
+                </div>
+                <div class="kobj-scope-hint-box">
+                    <label for="kobj-scope-user-hint" class="kobj-scope-ref-title">원하는 흐름 · 참고 메모 (선택 사항)</label>
+                    <textarea id="kobj-scope-user-hint" class="text_pole kobj-scope-hint-input" rows="2" placeholder="예: 비 오는 날 단둘이 갇힘, 질투 유발 해프닝, 소소한 시장 데이트 등 (한글·영어 모두 가능, 비워두면 자유 추천)">${esc(initialHint || '')}</textarea>
                 </div>
                 <div class="kobj-scope-list">
                     <button type="button" id="kobj-scope-btn-short" class="kobj-scope-card">
@@ -1541,6 +1547,7 @@ function chooseOutlineScopePopup(initialRefs = null) {
             selectedGenres: [...selectedGenres],
             selectedMoods: [...selectedMoods],
         });
+        const getUserHint = () => String($('#kobj-scope-user-hint').val() || '').trim();
 
         setTimeout(() => {
             $('.kobj-scope-ref-chip').on('click', function () {
@@ -1561,11 +1568,11 @@ function chooseOutlineScopePopup(initialRefs = null) {
                 $('.kobj-scope-ref-chip').removeClass('is-selected');
             });
             $('#kobj-scope-btn-short').on('click', () => {
-                finish({ scope: 'short', refs: getPickedRefs() });
+                finish({ scope: 'short', refs: getPickedRefs(), userHint: getUserHint() });
                 $('.popup-button-ok, .popup_ok, .popup-close').filter(':visible').first().trigger('click');
             });
             $('#kobj-scope-btn-arc').on('click', () => {
-                finish({ scope: 'arc', refs: getPickedRefs() });
+                finish({ scope: 'arc', refs: getPickedRefs(), userHint: getUserHint() });
                 $('.popup-button-ok, .popup_ok, .popup-close').filter(':visible').first().trigger('click');
             });
         }, 40);
@@ -1574,15 +1581,17 @@ function chooseOutlineScopePopup(initialRefs = null) {
     });
 }
 
-async function suggestOutlines(forcedScope = null, forcedRefs = null) {
+async function suggestOutlines(forcedScope = null, forcedRefs = null, forcedHint = null) {
     let scope = (forcedScope === 'short' || forcedScope === 'arc') ? forcedScope : null;
     let activeRefs = forcedRefs;
+    let userHint = typeof forcedHint === 'string' ? forcedHint.trim() : '';
 
     if (!scope) {
-        const picked = await chooseOutlineScopePopup(forcedRefs);
+        const picked = await chooseOutlineScopePopup(forcedRefs, userHint);
         if (!picked || !picked.scope) return;
         scope = picked.scope;
         activeRefs = picked.refs;
+        userHint = picked.userHint || '';
     }
 
     const scopeCfg = KOBJ_OUTLINE_SCOPES[scope];
@@ -1593,9 +1602,13 @@ async function suggestOutlines(forcedScope = null, forcedRefs = null) {
 
     try {
         const template = objectivePrompts.suggestOutlines || defaultPrompts.suggestOutlines;
+        const userHintBlock = userHint
+            ? `\n\n[User's Direction / Idea Hint]\nUse the following user note as creative inspiration or a guiding flow, adapting it organically into the characters and world (all outputs must still be in English): ${userHint}`
+            : '';
         const prompt = substituteParamsPrompts(template, false)
             + scopeCfg.promptSuffix
-            + buildGenRefPromptSuffix(false, activeRefs, false);
+            + buildGenRefPromptSuffix(false, activeRefs, false)
+            + userHintBlock;
         const rawResponse = await callModelWithProfileOrDefault(prompt, 'outline');
 
         const proposals = parseOutlineProposals(rawResponse);
@@ -1638,6 +1651,9 @@ async function suggestOutlines(forcedScope = null, forcedRefs = null) {
         const refBadgeHtml = pickedLabels.length > 0
             ? `<span class="kobj-outline-ref-summary">${esc(pickedLabels.join(' · '))}</span>`
             : `<span class="kobj-outline-ref-summary">자유 추천</span>`;
+        const hintBadgeHtml = userHint
+            ? `<span class="kobj-outline-ref-summary" title="${esc(userHint)}">참고 메모 반영됨</span>`
+            : '';
 
         const cardsHtml = proposals.map((enText, idx) => {
             const koText = koTranslations[idx] || '(번역 실패 — 아래 영어 원문을 확인하세요)';
@@ -1666,6 +1682,7 @@ async function suggestOutlines(forcedScope = null, forcedRefs = null) {
                     <div class="kobj-outline-tool-group">
                         <span class="kobj-outline-scope-badge">${esc(scopeCfg.label)}</span>
                         ${refBadgeHtml}
+                        ${hintBadgeHtml}
                     </div>
                     <div class="kobj-outline-tool-group">
                         <button type="button" id="kobj-outline-save-all" class="kobj-outline-tool-btn">
@@ -1762,10 +1779,10 @@ async function suggestOutlines(forcedScope = null, forcedRefs = null) {
         await popupPromise;
 
         if (regenSameScope) {
-            return suggestOutlines(scope, activeRefs);
+            return suggestOutlines(scope, activeRefs, userHint);
         }
         if (switchScopeTo) {
-            return suggestOutlines(switchScopeTo, activeRefs);
+            return suggestOutlines(switchScopeTo, activeRefs, userHint);
         }
 
         if (chosenIndex >= 0 && proposals[chosenIndex]) {
@@ -3741,10 +3758,26 @@ function onChatDepthInput() {
     setCurrentTask(); // Ensure extension prompt is updated
 }
 
+function onObjectiveTextFocus() {
+    const objInput = $('#objective-text');
+    if (objInput.data('kobj-showing-translation')) {
+        objInput.val(currentObjective ? currentObjective.description : '')
+            .data('kobj-showing-translation', false)
+            .removeClass('kobj-translated-task');
+    }
+}
+
 function onObjectiveTextFocusOut() {
+    const objInput = $('#objective-text');
+    if (objInput.data('kobj-showing-translation')) {
+        return;
+    }
     if (currentObjective) {
-        currentObjective.description = $('#objective-text').val();
+        currentObjective.description = String(objInput.val() || '');
         saveState();
+        if (isTranslatedView && currentObjective.description.trim()) {
+            applyTranslationView();
+        }
     }
 }
 
@@ -5739,6 +5772,7 @@ jQuery(async () => {
     $(document).on('click', '#objective-clear', onClearTasksClick);
     $(document).on('click', '#objective_prompt_edit', onEditPromptClick);
     $(document).on('click', '#objective-parent', onParentClick);
+    $(document).on('focus', '#objective-text', onObjectiveTextFocus);
     $(document).on('focusout', '#objective-text', onObjectiveTextFocusOut);
     $(document).on('click', '#objective-show-completed', onShowCompletedTasksInput);
     $(document).on('input', '#objective-completed-count', onCompletedTasksCountInput);

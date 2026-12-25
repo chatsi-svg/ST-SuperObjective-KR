@@ -2045,3 +2045,30 @@ dialog.popup:has(.kobj-outline-modal) .popup-controls,
     outline: 2px solid rgba(9, 105, 218, 0.4) !important;
     outline-offset: 2px !important;
 }
+
+/* 줄거리 호흡 선택 팝업 내 참고 메모 입력칸 */
+.kobj-scope-hint-box {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-bottom: 10px;
+}
+
+.kobj-scope-hint-input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid #d0d7de !important;
+    background: #ffffff !important;
+    color: #1f2328 !important;
+    font-size: 12.5px;
+    line-height: 1.45;
+    resize: vertical;
+}
+
+.kobj-scope-hint-input:focus {
+    outline: none;
+    border-color: #0969da !important;
+    box-shadow: 0 0 0 2px rgba(9, 105, 218, 0.15) !important;
+}
