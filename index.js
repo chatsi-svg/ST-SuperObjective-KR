@@ -3645,6 +3645,7 @@ function updateUiTaskList() {
         $('#objective-generate').val(isGeneratingTasks ? '생성 취소' : '시나리오 자동 생성');
         $('#objective-generate-more').val(isGeneratingTasks ? '생성 취소' : '시나리오 추가 생성');
     }
+    applyPanelModeUi(false);
 
     // Show the objective text in the text area
     $('#objective-text').val(currentObjective ? currentObjective.description : '');
@@ -4452,13 +4453,18 @@ function syncModeIconUi() {
 }
 
 function applyPanelModeUi(shouldSave = true) {
+    const isSubMode = Boolean(currentObjective && currentObjective.parentId !== '');
+    const isSettingsOpen = $('#kobj-settings-view').is(':visible');
     const isGreeting = currentPanelMode === 'greeting';
+    const showGreetingPanel = isGreeting && !isSubMode;
+
+    $('#kobj-mode-switch').toggle(!isSettingsOpen && !isSubMode);
     $('#kobj-mode-btn-normal').toggleClass('is-active', !isGreeting);
     $('#kobj-mode-btn-greeting').toggleClass('is-active', isGreeting);
-    $('#kobj-normal-mode-panel').toggle(!isGreeting);
-    $('#kobj-greeting-mode-panel').toggle(isGreeting);
+    $('#kobj-normal-mode-panel').toggle(!showGreetingPanel);
+    $('#kobj-greeting-mode-panel').toggle(showGreetingPanel);
     syncModeIconUi();
-    if (isGreeting) {
+    if (showGreetingPanel) {
         renderGreetingModePanel();
     }
     if (shouldSave && chat_metadata.objective) {
