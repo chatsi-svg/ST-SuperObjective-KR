@@ -3742,6 +3742,13 @@ function onParentClick() {
 
 // Trigger creation of new tasks with given objective.
 async function onGenerateObjectiveClick() {
+    if (!isGeneratingTasks && currentObjective && Array.isArray(currentObjective.children) && currentObjective.children.length > 0) {
+        const confirmed = await Popup.show.confirm(
+            `현재 ${currentObjective.children.length}개의 시나리오가 있습니다. 기존 목록을 지우고 새로 생성할까요?\n(기존 목록 뒤에 이어 붙이려면 '시나리오 추가 생성'을 사용하세요.)`,
+            null
+        );
+        if (!confirmed) return;
+    }
     await generateTasks();
     saveState();
 }
@@ -3924,8 +3931,16 @@ function onHideTasksInput() {
     saveState();
 }
 
-function onClearTasksClick() {
+async function onClearTasksClick() {
     if (currentObjective) {
+        const count = Array.isArray(currentObjective.children) ? currentObjective.children.length : 0;
+        if (count > 0) {
+            const confirmed = await Popup.show.confirm(
+                `현재 ${count}개의 시나리오를 모두 삭제하고 초기화할까요?`,
+                null
+            );
+            if (!confirmed) return;
+        }
         pushUndoSnapshot('전체 초기화');
         currentObjective.children = [];
         // Clear recently completed tasks as well
