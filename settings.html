@@ -74,7 +74,7 @@
                                 <div class="kobj-btn-row">
                                     <input id="objective-generate" class="menu_button kobj-btn" type="button" value="시나리오 자동 생성" />
                                     <input id="objective-generate-more" class="menu_button kobj-btn" type="button" value="시나리오 추가 생성" />
-                                    <input id="objective-clear" class="menu_button kobj-btn kobj-btn-danger" type="button" value="전체 초기화" />
+                                    <input id="objective-clear" class="menu_button kobj-btn kobj-btn-danger" type="button" value="시나리오 전체 초기화" />
                                     <button id="kobj-undo-tasks" class="menu_button kobj-btn kobj-btn-sm" type="button" title="방금 생성·추가·초기화하기 직전 시나리오 상태로 되돌립니다" disabled>
                                         <i class="fa-solid fa-rotate-left"></i>
                                         <span>되돌리기</span>
@@ -130,6 +130,11 @@
                                 <div class="kobj-btn-row">
                                     <button id="kobj-greeting-gen-new" class="menu_button kobj-btn" type="button">선택한 그리팅 순서대로 새로 생성</button>
                                     <button id="kobj-greeting-gen-add" class="menu_button kobj-btn" type="button">기존 서사 뒤에 이어서 연결</button>
+                                    <button id="kobj-greeting-clear-tasks" class="menu_button kobj-btn kobj-btn-danger" type="button" title="오른쪽 시나리오 목록을 모두 비웁니다">시나리오 전체 초기화</button>
+                                    <button id="kobj-greeting-undo-tasks" class="menu_button kobj-btn kobj-btn-sm" type="button" title="방금 생성·추가·초기화하기 직전 시나리오 상태로 되돌립니다" disabled>
+                                        <i class="fa-solid fa-rotate-left"></i>
+                                        <span>되돌리기</span>
+                                    </button>
                                 </div>
                             </div>
 
@@ -164,6 +169,7 @@
                                     <span>편집</span>
                                 </button>
                                 <div id="kobj-edit-actions" class="kobj-edit-actions" style="display: none;">
+                                    <button id="kobj-select-all-tasks" class="menu_button kobj-btn kobj-btn-sm" type="button" title="현재 목록의 모든 시나리오를 선택하거나 해제합니다">전체 선택</button>
                                     <button id="kobj-merge-selected" class="menu_button kobj-btn kobj-btn-sm" type="button" title="체크한 시나리오들을 하나로 합칩니다">선택 통합</button>
                                     <button id="kobj-delete-selected" class="menu_button kobj-btn kobj-btn-sm kobj-btn-danger" type="button" title="체크한 시나리오들을 삭제합니다">선택 삭제</button>
                                 </div>

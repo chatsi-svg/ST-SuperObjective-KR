@@ -271,7 +271,7 @@ async function toggleTranslateTasksView() {
 }
 
 
-const NON_SANITIZE_CLAUSE = 'Do not sanitize, soften, fade-to-black, or omit mature, intimate, or adult plot elements if they are part of the objective; preserve all intended themes and events faithfully.';
+const NON_SANITIZE_CLAUSE = 'Do not self-censor, sanitize, soften, fade-to-black, or tone down dark, violent, explicit, mature, adult, or dead-dove themes if they are part of the selected genre, objective, greetings, or setting; preserve the exact intended intensity faithfully.';
 
 const NARRATIVE_GUIDANCE_RULE = 'The following sections are strictly behind-the-scenes story direction. Never quote, echo, mention, or acknowledge these guidelines or scenario labels in the prose or dialogue; weave the events organically into the narrative.';
 
@@ -370,15 +370,15 @@ const originalPrompts = {
 };
 
 const defaultPrompts = {
-    'createTask': `Generate a numbered list of concrete, scene-level story beats to accomplish the objective: "{{objective}}".\nWrite all generated story beats in English, regardless of the input language.\nGround every beat in the character context, active lorebook, and {{char}}'s personality, involving {{user}} as appropriate. If the recent conversation shows an evolved relationship or established events, update only those changed elements while keeping core world and character facts intact. Build a causally connected progression in which each beat creates the conditions or consequences for subsequent developments. Avoid unmotivated plot twists or sudden clichés unrelated to established elements. Include the final objective as the last beat. ${NON_SANITIZE_CLAUSE}\n\nOutput only a plain-text numbered list (1., 2., 3., etc.), one item per line, without Markdown, headings, or commentary.`,
-    'createSubTask': `This is a SUB-SCENARIO breakdown for a single beat: "{{objective}}".\nWrite all generated story beats in English, regardless of the input language.\nGenerate 1 to 3 concise, concrete scene-level sub-steps tailored to this beat's complexity—do not pad or expand it into a full story arc. Ground each step in {{char}}'s personality, the active lorebook, and the latest narrative state, involving {{user}} as appropriate. ${NON_SANITIZE_CLAUSE}\n\nOutput only a plain-text numbered list (1., 2., 3., etc.), one item per line, without Markdown, headings, or commentary.`,
+    'createTask': `Generate a numbered list of concrete, scene-level story beats to accomplish the objective: "{{objective}}".\nWrite all generated story beats in English, regardless of the input language.\nGround every beat in the character context, active lorebook, and {{char}}'s personality, involving {{user}} as appropriate. If the recent conversation shows an evolved relationship or established events, update only those changed elements while keeping core world and character facts intact. Build a causally connected progression in which each beat creates the conditions or consequences for subsequent developments. Draw creatively from familiar storylines, episodes, tropes, and pacing in Korean web novels/webtoons, Western genre fiction, films, TV series, and story-driven games. Adapt them to the selected genre, tone, characters, and world without copying literally. Avoid unmotivated plot twists or sudden clichés unrelated to established elements. Include the final objective as the last beat. ${NON_SANITIZE_CLAUSE}\n\nOutput only a plain-text numbered list (1., 2., 3., etc.), one item per line, without Markdown, headings, or commentary.`,
+    'createSubTask': `This is a SUB-SCENARIO breakdown for a single beat: "{{objective}}".\nWrite all generated story beats in English, regardless of the input language.\nGenerate 1 to 3 concise, concrete scene-level sub-steps tailored to this beat's complexity—do not pad or expand it into a full story arc. Ground each step in {{char}}'s personality, the active lorebook, and the latest narrative state, involving {{user}} as appropriate. Draw on crisp scene-level pacing from web novels, films, and TV dramas so each step feels vivid and playable. ${NON_SANITIZE_CLAUSE}\n\nOutput only a plain-text numbered list (1., 2., 3., etc.), one item per line, without Markdown, headings, or commentary.`,
     'checkTaskCompleted': `Determine whether the essential event or outcome of [{{task}}] has been established in the actual narrative.\nJudge completion from established in-story events and outcomes, not from scenario descriptions, OOC instructions, intentions, or predictions.\nAccept semantically equivalent developments without requiring exact wording or identical execution.\nAccept clearly established consequences as evidence of completion, even if the event itself was not directly depicted.\nReturn false if the required event or outcome remains merely planned, attempted, interrupted, or incomplete.\nUse subsequent planned beats only to clarify narrative boundaries, never as evidence or requirements for completion.\nReply with exactly true or false.`,
     'currentTask': `Your current story beat is [{{task}}].\nTreat it as a planned narrative direction, not a command to override character personality, knowledge, motivations, established continuity, or scene logic.\nAdvance toward it through plausible developments at a natural pace, respecting active user-control rules. Planned events do not constitute in-world knowledge or established facts.\n${NON_SANITIZE_CLAUSE}`,
     'completedTasks': `Previously completed story beats: {{completedTasks}}\nUse these as continuity references. Preserve established consequences without replaying completed events. Actual narrative history takes precedence over planning descriptions.`,
     'upcomingTasks': `Upcoming planned story beats: {{upcomingTasks}}\nUse these for long-term narrative coherence and pacing only. Do not prematurely execute, reveal, or treat them as established events or character knowledge.`,
-    'additionalTasks': `Generate additional numbered story beats that extend the existing narrative in relation to the objective: "{{objective}}". If the objective has already been achieved, develop its consequences or natural continuation rather than repeating or reopening it without cause.\nWrite all generated story beats in English, regardless of the input language.\nContinue from the established narrative and latest relationship state. Use existing beats as planning context, not as immutable facts. Keep each beat concrete, playable, and causally grounded in established characters, motivations, and world elements. Avoid repeating completed or already planned events.\n${NON_SANITIZE_CLAUSE}\n\nExisting beats:\n{{existingTasks}}\n\nContinue the numbering from where the list left off.\nOutput only a plain-text numbered list (1., 2., 3., etc.), one item per line, without Markdown, headings, or commentary.`,
-    'suggestOutlines': `Based on the character context, persona, and active lorebook, propose 3 distinct story outlines.\nWrite all generated story outlines in English, regardless of the input language.\nDraw directly from familiar storylines, episodes, quests, tropes, and narrative conventions in existing popular works, including Korean romance-fantasy and genre web novels and webtoons, Western fantasy, romance, and noir fiction, films, television series, and narrative-driven games.\nChoose references appropriate to the selected genre and tone, or fit the established character and world freely if none are selected. Creatively adapt their storytelling patterns to {{char}}, {{user}}, and their world without directly reproducing existing plots.\nStories may develop through everyday life, shared experiences, romance, humor, gradual changes, adventure, or conflict—let the selected genre, tone, and setting decide the intensity. Dramatic incidents, crises, and major turning points are optional, neither forced nor forbidden.\nFavor the entertaining storytelling found in actual published fiction over generic AI-generated plot formulas. Avoid contrived conflict and unnecessary escalation.\n${NON_SANITIZE_CLAUSE}\n\nOutput only a plain-text numbered list (1., 2., 3., etc.), one item per line, without Markdown, headings, or commentary.`,
-    'bridgeGreetings': `Generate concrete, scene-level story beats in chronological order that bridge the selected character greeting milestones.\nWrite all milestone summaries and story beats in English, regardless of the input language.\nGround every beat in the character context, active lorebook, and {{char}}'s personality, involving {{user}} as appropriate. If recent conversation shows an evolved relationship or established events, update only those changed elements while keeping core world and character facts intact.\nBuild a causally connected progression where each beat leads naturally toward the next greeting milestone—do NOT copy or quote the greeting text verbatim. Match the selected genre and tone without unmotivated twists or clichés.\n${NON_SANITIZE_CLAUSE}\n\nUse ONLY this exact line format (plain text, no Markdown, no commentary):\n[GREETING_1] Concise one-sentence English summary of Greeting 1.\n1. First concrete connecting beat toward Greeting 2.\n2. Second concrete connecting beat toward Greeting 2.\n[GREETING_2] Concise one-sentence English summary of Greeting 2.`
+    'additionalTasks': `Generate additional numbered story beats that extend the existing narrative in relation to the objective: "{{objective}}". If the objective has already been achieved, develop its consequences or natural continuation rather than repeating or reopening it without cause.\nWrite all generated story beats in English, regardless of the input language.\nContinue from the established narrative and latest relationship state. Use existing beats as planning context, not as immutable facts. Keep each beat concrete, playable, and causally grounded in established characters, motivations, and world elements. Draw creatively from familiar storylines, episodes, tropes, and pacing in Korean web novels/webtoons, Western genre fiction, films, TV series, and story-driven games. Adapt them to the selected genre, tone, characters, and world without copying literally. Avoid repeating completed or already planned events.\n${NON_SANITIZE_CLAUSE}\n\nExisting beats:\n{{existingTasks}}\n\nContinue the numbering from where the list left off.\nOutput only a plain-text numbered list (1., 2., 3., etc.), one item per line, without Markdown, headings, or commentary.`,
+    'suggestOutlines': `Based on the character context, persona, and active lorebook, propose 3 distinct story outlines. Use recent conversation as continuity reference, not as a requirement to continue the immediately preceding scene.\nWrite all generated story outlines in English, regardless of the input language.\nDraw directly from familiar storylines, episodes, quests, tropes, and narrative conventions in existing popular works, including Korean romance-fantasy and genre web novels and webtoons, Western fantasy, romance, and noir fiction, films, television series, and narrative-driven games.\nChoose references appropriate to the selected genre and tone, or fit the established character and world freely if none are selected. Creatively adapt their storytelling patterns to {{char}}, {{user}}, and their world without directly reproducing existing plots.\nStories may develop through everyday life, shared experiences, romance, humor, gradual changes, adventure, or conflict—let the selected genre, tone, and setting decide the intensity. Dramatic incidents, crises, and major turning points are optional, neither forced nor forbidden.\nFavor the entertaining storytelling found in actual published fiction over generic AI-generated plot formulas. Avoid contrived conflict and unnecessary escalation.\n${NON_SANITIZE_CLAUSE}\n\nOutput only a plain-text numbered list (1., 2., 3., etc.), one item per line, without Markdown, headings, or commentary.`,
+    'bridgeGreetings': `Generate engaging, concrete, scene-level story beats connecting the selected greeting milestones in chronological order.\nWrite all milestone summaries and beats in English, regardless of the input language.\nTreat each greeting as a fixed milestone: establish the circumstances required for it without prematurely enacting or resolving its scene, and continue naturally from the consequences of preceding greetings.\nPrioritize the user's connecting story note when provided. Draw creatively from familiar storylines, tropes, and pacing in Korean web novels/webtoons, Western genre fiction, films, television series, and narrative-driven games, adapting them to the characters and world.\nMake the intervening story enjoyable in its own right—not merely preparation. Match the selected genre and tone across everyday life, shared experiences, relationships, humor, discoveries, adventures, or conflict, respecting character traits, continuity, and active lorebook facts without forced escalation.\n${NON_SANITIZE_CLAUSE}\n\nOutput only plain text using these line types:\n[GREETING_N] Concise one-sentence English summary of that greeting.\n1. Concrete connecting story beat.\nInclude every selected greeting in order and follow the mode and density instructions. Do not quote greeting text or add commentary.`
 };
 
 function getCustomPromptBase(name) {
@@ -1072,7 +1072,7 @@ function parseNumberedTaskItems(rawResponse) {
         .filter(item => item.length >= 4);
 }
 
-async function callModelWithProfileOrDefault(prompt, mode = 'gen') {
+async function callModelWithProfileOrDefault(prompt, mode = 'gen', customMaxTokens = null) {
     let profileId = '';
     if (mode === 'check') {
         profileId = extension_settings.objective?.checkProfileId || '';
@@ -1163,7 +1163,10 @@ async function callModelWithProfileOrDefault(prompt, mode = 'gen') {
                     const recentChat = getRecentChatContextText(getCheckMsgCount());
                     if (recentChat) content = `Recent conversation:\n${recentChat}\n\n${prompt}`;
                 }
-                const maxTokens = mode === 'check' ? 32 : 1200;
+                const defaultMaxTokens = mode === 'check' ? 32 : 1200;
+                const maxTokens = (typeof customMaxTokens === 'number' && customMaxTokens > 0)
+                    ? customMaxTokens
+                    : defaultMaxTokens;
                 const result = await cm.sendRequest(profileId, [{ role: 'user', content }], maxTokens);
                 baseText = typeof result === 'string' ? result : (result?.content ?? '');
             } catch (err) {
@@ -1299,15 +1302,15 @@ const KOBJ_OUTLINE_SCOPES = {
 };
 
 function updateUndoButtonState() {
-    const btn = $('#kobj-undo-tasks');
-    if (!btn.length) return;
+    const btns = $('#kobj-undo-tasks, #kobj-greeting-undo-tasks');
+    if (!btns.length) return;
     const hasUndo = undoStack.length > 0;
-    btn.prop('disabled', !hasUndo);
+    btns.prop('disabled', !hasUndo);
     if (hasUndo) {
         const last = undoStack[undoStack.length - 1];
-        btn.attr('title', `직전 상태("${last.label}")로 되돌립니다 (${undoStack.length}단계 보관 중)`);
+        btns.attr('title', `직전 상태("${last.label}")로 되돌립니다 (${undoStack.length}단계 보관 중)`);
     } else {
-        btn.attr('title', '방금 생성·추가·초기화하기 직전 시나리오 상태로 되돌립니다');
+        btns.attr('title', '방금 생성·추가·초기화하기 직전 시나리오 상태로 되돌립니다');
     }
 }
 
@@ -3510,11 +3513,31 @@ function updateEditToolbarVisibility() {
     const toolbar = $('#kobj-tasks-toolbar');
     const actions = $('#kobj-edit-actions');
     const editBtn = $('#kobj-edit-mode-btn');
-    const hasTasks = Boolean(currentObjective && currentObjective.children && currentObjective.children.length > 0);
+    const selectAllBtn = $('#kobj-select-all-tasks');
+    const children = currentObjective?.children || [];
+    const hasTasks = children.length > 0;
     toolbar.toggle(hasTasks);
     editBtn.toggleClass('is-active', isEditMode);
     const showActions = isEditMode || selectedTaskIds.size > 0;
     actions.toggle(showActions);
+    if (selectAllBtn.length && hasTasks) {
+        const allSelected = children.every(t => selectedTaskIds.has(t.id));
+        selectAllBtn.text(allSelected ? '선택 해제' : '전체 선택');
+    }
+}
+
+function toggleSelectAllTasks() {
+    const children = currentObjective?.children || [];
+    if (children.length === 0) return;
+    const allSelected = children.every(t => selectedTaskIds.has(t.id));
+    if (allSelected) {
+        selectedTaskIds.clear();
+    } else {
+        for (const t of children) {
+            selectedTaskIds.add(t.id);
+        }
+    }
+    updateUiTaskList();
 }
 
 function mergeSelectedTasks() {
@@ -4391,10 +4414,18 @@ const KOBJ_PIXEL_ICON_GREETING = `
 </svg>`;
 
 const KOBJ_GREETING_DENSITY_PROMPTS = {
-    short: 'Target Bridge Density: Generate 1 to 2 concise connecting beats between each milestone pair.',
-    medium: 'Target Bridge Density: Generate 3 to 5 balanced connecting beats between each milestone pair.',
-    long: 'Target Bridge Density: Generate 6 to 10 detailed connecting beats between each milestone pair.',
+    short: 'Generate 1–2 distinct connecting story beats per bridge.',
+    medium: 'Generate 3–5 distinct connecting story beats per bridge.',
+    long: 'Generate 6–10 distinct connecting story beats per bridge.',
 };
+
+const KOBJ_GREETING_DENSITY_UPPER = {
+    short: 2,
+    medium: 5,
+    long: 10,
+};
+
+const KOBJ_GREETING_DENSITY_COMMON = 'Adjust the breadth and pacing of the intervening story to the requested beat count. Do not pad the list by splitting a single minor action into multiple beats.';
 
 function syncModeIconUi() {
     const isGreeting = currentPanelMode === 'greeting';
@@ -4461,16 +4492,16 @@ function makeShortGreetingPreview(rawText, maxLen = 85) {
     return `${plain.slice(0, maxLen)}…`;
 }
 
-// 그리팅 연결 응답 파서 (변형 태그 인식 + 무태그 자동 균등 배치 2중 폴백)
+// 그리팅 연결 응답 엄격 파서 (변형 태그/번호 형식은 보정하되, 누락·순서 오류 시 임의 재배치 금지)
 function parseGreetingBridgeResponse(rawResponse, selectedGreetings) {
     const cleaned = stripThinkTags(rawResponse);
     if (!cleaned || !Array.isArray(selectedGreetings) || selectedGreetings.length === 0) return [];
 
     const lines = cleaned.split('\n');
     const result = [];
-    const seenGreetingPos = new Set();
+    const seenGreetingOrder = [];
 
-    // [GREETING_1], **[GREETING_1]**, 1. [GREETING_1], Greeting 1: 등 다양한 변형 인식
+    // [GREETING_1], **[GREETING_1]**, 1. [GREETING_1], Greeting 1: 등 다양한 형식 변형 보정
     const greetingTagRe = /^\s*(?:[-*•]\s+)?(?:\d{1,2}\s*[.):-]\s*)?(?:\*\*|__)?\s*(?:\[\s*GREETING[_\s-]*(\d{1,2})\s*\]|GREETING[_\s-]*(\d{1,2})\s*[:\-])\s*(?:\*\*|__)?\s*(.*)$/i;
     const numberedBeatRe = /^\s*(?:[-*•]\s+)?(?:\*\*|__)?\s*(\d{1,2})\s*(?:[.):]|-(?=\s))\s*(?:\*\*|__)?\s*(.*)$/;
     const metaFooterRe = /^(?:note|notes|tip|summary|explanation|let me know|hope this helps|참고|설명)\b[:\s-]*/i;
@@ -4482,7 +4513,10 @@ function parseGreetingBridgeResponse(rawResponse, selectedGreetings) {
         if (currentItem && currentItem.description && currentItem.description.trim()) {
             result.push({
                 ...currentItem,
-                description: currentItem.description.replace(/\s+/g, ' ').trim(),
+                description: currentItem.description
+                    .replace(/^\*{1,2}([^*]+)\*{1,2}\s*[-:]\s*/, '$1: ')
+                    .replace(/\s+/g, ' ')
+                    .trim(),
             });
         }
         currentItem = null;
@@ -4503,7 +4537,7 @@ function parseGreetingBridgeResponse(rawResponse, selectedGreetings) {
                 flushCurrent();
                 const gObj = selectedGreetings[posNum - 1];
                 const summary = (gMatch[3] || '').trim() || makeShortGreetingPreview(gObj.text, 100);
-                seenGreetingPos.add(posNum);
+                seenGreetingOrder.push(posNum);
                 currentItem = {
                     taskType: 'greeting_milestone',
                     greetingIndex: gObj.index,
@@ -4534,56 +4568,13 @@ function parseGreetingBridgeResponse(rawResponse, selectedGreetings) {
     }
     flushCurrent();
 
-    // 2중 폴백: 모델이 [GREETING_N] 태그를 하나도 안 쓰고 일반 번호 목록만 뱉은 경우 균등 배치
-    if (seenGreetingPos.size === 0) {
-        const fallbackBeats = parseNumberedTaskItems(rawResponse);
-        if (fallbackBeats.length === 0) return [];
-        const combined = [];
-        if (selectedGreetings.length === 1) {
-            for (const b of fallbackBeats) {
-                combined.push({ taskType: 'normal', greetingIndex: null, greetingText: '', description: b });
-            }
-            const g0 = selectedGreetings[0];
-            combined.push({
-                taskType: 'greeting_milestone',
-                greetingIndex: g0.index,
-                greetingText: g0.text,
-                description: makeShortGreetingPreview(g0.text, 100),
-            });
-            return combined;
-        }
-        const gaps = selectedGreetings.length - 1;
-        const perGap = Math.max(1, Math.ceil(fallbackBeats.length / gaps));
-        let cursor = 0;
-        for (let i = 0; i < selectedGreetings.length; i++) {
-            const g = selectedGreetings[i];
-            combined.push({
-                taskType: 'greeting_milestone',
-                greetingIndex: g.index,
-                greetingText: g.text,
-                description: makeShortGreetingPreview(g.text, 100),
-            });
-            if (i < selectedGreetings.length - 1) {
-                const sliceEnd = i === selectedGreetings.length - 2 ? fallbackBeats.length : Math.min(fallbackBeats.length, cursor + perGap);
-                for (let j = cursor; j < sliceEnd; j++) {
-                    combined.push({ taskType: 'normal', greetingIndex: null, greetingText: '', description: fallbackBeats[j] });
-                }
-                cursor = sliceEnd;
-            }
-        }
-        return combined;
+    // 엄격 검증: 선택한 모든 그리팅 이정표가 빠짐없이 정확한 순서(1..N)로 등장해야 함 (임의 재배치 금지)
+    if (seenGreetingOrder.length !== selectedGreetings.length) {
+        return [];
     }
-
-    // 일부 마커만 누락된 경우 누락된 그리팅 이정표를 끝에 보충
-    for (let pos = 1; pos <= selectedGreetings.length; pos++) {
-        if (!seenGreetingPos.has(pos)) {
-            const g = selectedGreetings[pos - 1];
-            result.push({
-                taskType: 'greeting_milestone',
-                greetingIndex: g.index,
-                greetingText: g.text,
-                description: makeShortGreetingPreview(g.text, 100),
-            });
+    for (let i = 0; i < selectedGreetings.length; i++) {
+        if (seenGreetingOrder[i] !== i + 1) {
+            return [];
         }
     }
 
@@ -4878,13 +4869,18 @@ async function generateGreetingBridgeTasks(mode = 'new') {
 
     try {
         const customCountRaw = parseInt(String($('#kobj-greeting-bridge-count').val() || ''), 10);
-        const densityPrompt = (!isNaN(customCountRaw) && customCountRaw >= 1 && customCountRaw <= 15)
-            ? `Target Bridge Density: Generate approximately ${customCountRaw} concrete connecting beats between each milestone pair (or before the target milestone if continuing from the current story).`
+        const hasCustomCount = !isNaN(customCountRaw) && customCountRaw >= 1 && customCountRaw <= 15;
+        const densityBase = hasCustomCount
+            ? `Generate exactly ${customCountRaw} distinct connecting story beats per bridge.`
             : (KOBJ_GREETING_DENSITY_PROMPTS[greetingDensityMode] || KOBJ_GREETING_DENSITY_PROMPTS.medium);
+        const densityPrompt = `${densityBase} ${KOBJ_GREETING_DENSITY_COMMON}`;
+        const perBridgeUpper = hasCustomCount
+            ? customCountRaw
+            : (KOBJ_GREETING_DENSITY_UPPER[greetingDensityMode] || 5);
 
         const hintText = String($('#kobj-greeting-hint').val() || '').trim();
         const hintBlock = hintText
-            ? `\n\n[User's Connecting Story Note]\nIncorporate this requested flow naturally between milestones: ${hintText}`
+            ? `\n\n[User's Connecting Story Note]\nPrioritize and incorporate this requested flow naturally: ${hintText}`
             : '';
 
         const existingMilestones = (currentObjective?.children || []).filter(t => t.taskType === 'greeting_milestone');
@@ -4897,34 +4893,129 @@ async function generateGreetingBridgeTasks(mode = 'new') {
             return typeof ia === 'number' && ia === ib;
         };
         const firstAlreadyInList = mode === 'add' && existingMilestones.some(m => isSameMilestone(m, selected[0]));
+        const needsLeadingBridge = (mode === 'add' && !firstAlreadyInList) || (mode === 'new' && selected.length === 1);
 
-        const milestonesBlock = selected
-            .map((g, idx) => `[GREETING_${idx + 1}] (${g.label}):\n${g.text}`)
-            .join('\n\n');
+        // 구간(bridge) 단위 목록 구성 후, 1회 호출당 예상 시나리오 최대 10개 이하씩 자동 배치 묶음 생성
+        // - 단기(2): 최대 5구간씩, 중기(5): 최대 2구간씩, 장기(10)·직접(6~15): 1구간씩 순차 생성
+        const maxBridgesPerBatch = Math.max(1, Math.floor(10 / perBridgeUpper));
+        const totalBridges = needsLeadingBridge ? selected.length : Math.max(1, selected.length - 1);
+        const batches = [];
 
-        const modeInstruction = mode === 'add'
-            ? (firstAlreadyInList
-                ? `\n\n[Mode: Continue After Existing Milestone]\n[GREETING_1] is already an established milestone in the existing scenario list. Generate connecting beats AFTER [GREETING_1] leading naturally toward [GREETING_2]${selected.length > 2 ? ` through [GREETING_${selected.length}]` : ''}.`
-                : `\n\n[Mode: Continue From Current Story]\nBridge naturally from the current ongoing conversation/story toward these target greeting milestones in order. Place connecting beats BEFORE [GREETING_1] as well so the story smoothly arrives at it.`)
-            : (selected.length === 1
-                ? `\n\n[Mode: Bridge To Target Greeting]\nBridge naturally from the current starting state toward [GREETING_1], placing connecting beats before [GREETING_1].`
-                : `\n\n[Mode: Chronological Greeting Chain]\nStart from [GREETING_1] and generate connecting beats between each consecutive milestone up to [GREETING_${selected.length}].`);
+        if (totalBridges <= maxBridgesPerBatch) {
+            batches.push({
+                greetings: selected,
+                leadingBridge: needsLeadingBridge,
+                afterExistingFirst: firstAlreadyInList,
+                expectedBeats: totalBridges * perBridgeUpper,
+            });
+        } else {
+            let bIdx = 0;
+            // 선행 구간(현재 서사 -> 첫 그리팅)이 필요한 경우 첫 배치에 포함
+            if (needsLeadingBridge) {
+                const takeCount = Math.min(selected.length, maxBridgesPerBatch);
+                batches.push({
+                    greetings: selected.slice(0, takeCount),
+                    leadingBridge: true,
+                    afterExistingFirst: false,
+                    expectedBeats: takeCount * perBridgeUpper,
+                });
+                bIdx = takeCount - 1;
+            }
+            while (bIdx < selected.length - 1) {
+                const endIdx = Math.min(selected.length - 1, bIdx + maxBridgesPerBatch);
+                const slice = selected.slice(bIdx, endIdx + 1);
+                const bridgeCountInSlice = slice.length - 1;
+                batches.push({
+                    greetings: slice,
+                    leadingBridge: false,
+                    afterExistingFirst: bIdx === 0 ? firstAlreadyInList : true,
+                    expectedBeats: bridgeCountInSlice * perBridgeUpper,
+                });
+                bIdx = endIdx;
+            }
+        }
 
         const baseTemplate = objectivePrompts.bridgeGreetings || defaultPrompts.bridgeGreetings;
-        const prompt = substituteParamsPrompts(baseTemplate, false)
-            + `\n\n${densityPrompt}`
-            + buildGenRefPromptSuffix(false, null, false)
-            + modeInstruction
-            + hintBlock
-            + `\n\n[Selected Greeting Milestones]\n${milestonesBlock}`;
+        const roadmapBlock = batches.length > 1
+            ? `\n\n[Overall Greeting Roadmap (Reference Only)]\n${selected.map((g, i) => `${i + 1}. (${g.label}) ${makeShortGreetingPreview(g.text, 120)}`).join('\n')}`
+            : '';
 
-        toastr.info('선택한 그리팅 사이를 연결하는 시나리오를 생성하고 있습니다...', '그리팅 연결');
-        const rawResponse = await callModelWithProfileOrDefault(prompt, 'gen');
-        const parsedItems = parseGreetingBridgeResponse(rawResponse, selected);
+        const stagedItems = [];
+        let prevSummaryLines = [];
 
-        if (parsedItems.length === 0) {
-            console.warn('[SuperDuperObjective] generateGreetingBridgeTasks parse failed:', rawResponse);
-            toastr.warning('그리팅 연결 응답을 파싱하지 못해 기존 목록을 유지했습니다. 다시 시도해 주세요.');
+        for (let batchNum = 0; batchNum < batches.length; batchNum++) {
+            const batch = batches[batchNum];
+            if (batches.length > 1) {
+                toastr.info(`그리팅 연결 생성 중... (${batchNum + 1}/${batches.length} 구간)`, '그리팅 연결');
+            } else {
+                toastr.info('선택한 그리팅 사이를 연결하는 시나리오를 생성하고 있습니다...', '그리팅 연결');
+            }
+
+            const milestonesBlock = batch.greetings
+                .map((g, idx) => `[GREETING_${idx + 1}] (${g.label}):\n${g.text}`)
+                .join('\n\n');
+
+            const modeInstruction = batch.leadingBridge
+                ? (batch.greetings.length === 1
+                    ? `\n\n[Mode: Bridge To Target Greeting]\nBridge naturally from the current ongoing story/starting state toward [GREETING_1]. Place connecting beats BEFORE [GREETING_1] so the story arrives at it.`
+                    : `\n\n[Mode: Continue From Current Story]\nBridge naturally from the current ongoing story toward [GREETING_1] (placing connecting beats BEFORE [GREETING_1]) and then connect each consecutive milestone up to [GREETING_${batch.greetings.length}].`)
+                : (batch.afterExistingFirst
+                    ? `\n\n[Mode: Continue After Preceding Milestone]\n[GREETING_1] is already established. Output [GREETING_1] with its concise summary, then generate connecting beats AFTER [GREETING_1] leading naturally toward [GREETING_2]${batch.greetings.length > 2 ? ` through [GREETING_${batch.greetings.length}]` : ''}.`
+                    : `\n\n[Mode: Chronological Greeting Chain]\nStart from [GREETING_1] and generate connecting beats between each consecutive milestone up to [GREETING_${batch.greetings.length}].`);
+
+            const prevBlock = prevSummaryLines.length > 0
+                ? `\n\n[Previous Bridge Progression (Already Established)]\n${prevSummaryLines.slice(-8).join('\n')}`
+                : '';
+
+            const prompt = substituteParamsPrompts(baseTemplate, false)
+                + `\n\n${densityPrompt}`
+                + buildGenRefPromptSuffix(false, null, false)
+                + modeInstruction
+                + roadmapBlock
+                + prevBlock
+                + hintBlock
+                + `\n\n[Selected Greeting Milestones]\n${milestonesBlock}`;
+
+            // 그리팅 연결 전용 동적 maxTokens (직접 입력 15개 및 추론 토큰까지 여유 확보, 최대 4096)
+            const dynamicMaxTokens = Math.min(4096, Math.max(1800, batch.expectedBeats * 220 + 600));
+            const rawResponse = await callModelWithProfileOrDefault(prompt, 'gen', dynamicMaxTokens);
+            const parsedBatch = parseGreetingBridgeResponse(rawResponse, batch.greetings);
+
+            if (parsedBatch.length === 0) {
+                console.warn(`[SuperDuperObjective] generateGreetingBridgeTasks batch ${batchNum + 1}/${batches.length} parse failed:`, rawResponse);
+                toastr.warning(
+                    batches.length > 1
+                        ? `그리팅 연결 ${batchNum + 1}/${batches.length} 구간 응답 서식이 올바르지 않아 기존 시나리오 목록을 그대로 유지했습니다. 다시 시도해 주세요.`
+                        : '그리팅 연결 응답 서식이 올바르지 않아 기존 시나리오 목록을 유지했습니다. 다시 시도해 주세요.',
+                    '파싱 실패'
+                );
+                return;
+            }
+
+            // 순차 배치 병합 시 경계 그리팅 이정표 중복 제거
+            for (let i = 0; i < parsedBatch.length; i++) {
+                const item = parsedBatch[i];
+                if (
+                    batchNum > 0 &&
+                    i === 0 &&
+                    item.taskType === 'greeting_milestone' &&
+                    stagedItems.length > 0 &&
+                    stagedItems[stagedItems.length - 1].taskType === 'greeting_milestone' &&
+                    isSameMilestone(stagedItems[stagedItems.length - 1], item)
+                ) {
+                    continue;
+                }
+                stagedItems.push(item);
+                prevSummaryLines.push(
+                    item.taskType === 'greeting_milestone'
+                        ? `[Milestone #${(item.greetingIndex ?? 0) + 1}] ${item.description}`
+                        : `- ${item.description}`
+                );
+            }
+        }
+
+        if (stagedItems.length === 0) {
+            toastr.warning('생성된 그리팅 연결 시나리오가 없어 기존 목록을 유지했습니다.');
             return;
         }
 
@@ -4940,7 +5031,7 @@ async function generateGreetingBridgeTasks(mode = 'new') {
 
         let firstIncompleteTask = null;
         let addedCount = 0;
-        parsedItems.forEach((item, idx) => {
+        stagedItems.forEach((item, idx) => {
             // 이어서 연결 시 기존 목록에 이미 있는 시작 이정표(예: 1-2 후 2-3 연결 시 2번)는 중복 추가 방지
             if (mode === 'add' && idx === 0 && item.taskType === 'greeting_milestone' && existingMilestones.some(m => isSameMilestone(m, item))) {
                 return;
@@ -6429,6 +6520,9 @@ jQuery(async () => {
     });
     $(document).on('click', '#kobj-greeting-gen-new', () => generateGreetingBridgeTasks('new'));
     $(document).on('click', '#kobj-greeting-gen-add', () => generateGreetingBridgeTasks('add'));
+    $(document).on('click', '#kobj-greeting-clear-tasks', onClearTasksClick);
+    $(document).on('click', '#kobj-greeting-undo-tasks', undoLastTaskChange);
+    $(document).on('click', '#kobj-select-all-tasks', toggleSelectAllTasks);
     $(document).on('click', '#kobj-jev-creds-toggle', function () {
         const panel = $('#kobj-jev-creds-panel');
         const isOpen = panel.is(':visible');
