@@ -2448,7 +2448,7 @@ class ObjectiveTask {
                 <div id="objective-task-delete-${this.id}" class="objective-task-button fa-solid fa-xmark fa-fw fa-lg" title="시나리오 삭제"></div>
                 <div id="objective-task-add-${this.id}" class="objective-task-button fa-solid fa-plus fa-fw fa-lg" title="아래에 시나리오 추가"></div>
                 <div id="objective-task-add-branch-${this.id}" class="objective-task-button fa-solid fa-code-fork fa-fw fa-lg" title="${branchTitle}"></div>
-                <div id="objective-task-duration-${this.id}" class="objective-task-button fa-solid fa-clock fa-fw fa-lg" title="최소 유지 턴 수 설정"></div>
+                <div id="objective-task-edit-${this.id}" class="objective-task-button fa-solid fa-pen fa-fw fa-lg" title="시나리오 수정"></div>
             </div>
             ${hasChildren ? `<div id="objective-task-sublist-${this.id}" class="kobj-subtasks-preview"></div>` : ''}
         </div>
@@ -2489,27 +2489,13 @@ class ObjectiveTask {
         this.taskHtml = $(`#objective-task-label-${this.id}`);
         this.branchButton = $(`#objective-task-add-branch-${this.id}`);
         this.dragHandle = $(`#objective-task-drag-${this.id}`);
-        this.durationButton = $(`#objective-task-duration-${this.id}`);
+        this.editButton = $(`#objective-task-edit-${this.id}`);
 
         // Handle sub-task forking style
         if (this.children.length > 0) {
             this.branchButton.css({ 'color': '#33cc33' });
         } else {
             this.branchButton.css({ 'color': '' });
-        }
-
-        // Style duration button based on duration settings and progress
-        if (this.duration > 0) {
-            if (this.elapsedMessages >= this.duration) {
-                // Green if duration requirement met
-                this.durationButton.css({ 'color': '#33cc33' });
-            } else {
-                // Yellow if duration set but not yet met
-                this.durationButton.css({ 'color': '#ffcc00' });
-            }
-        } else {
-            // Default color if no duration set
-            this.durationButton.css({ 'color': '' });
         }
 
         // Add event listeners and set properties
@@ -2527,12 +2513,52 @@ class ObjectiveTask {
         $(`#objective-task-delete-${this.id}`).on('click', () => (this.onDeleteClick()));
         $(`#objective-task-add-${this.id}`).on('click', () => (this.onAddClick()));
         this.branchButton.on('click', () => (this.onBranchClick()));
-        this.durationButton.on('click', () => (this.onDurationClick()));
+        this.editButton.on('click', () => (this.onEditClick()));
 
         // If this is the current task, highlight it
         if (currentTask && currentTask.id === this.id) {
             this.descriptionSpan.addClass('objective-task-highlight');
         }
+    }
+
+    onEditClick() {
+        const esc = (s) => String(s || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+
+        const popupHtml = `
+            <div class="objective_duration_modal">
+                <h4>시나리오 수정</h4>
+                <small>번역 보기 상태에서도 원문을 바로 수정할 수 있습니다.</small>
+                <div style="margin-top: 10px;">
+                    <textarea id="kobj-edit-task-textarea" class="text_pole" rows="5" style="width: 100%; box-sizing: border-box;">${esc(this.description)}</textarea>
+                </div>
+            </div>
+        `;
+
+        callGenericPopup(popupHtml, POPUP_TYPE.TEXT, '', {
+            wide: true,
+            okButton: '저장',
+            cancelButton: '취소',
+            onClose: (popup) => {
+                if (!popup || popup.result !== 1) return;
+                const nextDesc = String($('#kobj-edit-task-textarea').val() || '').trim();
+                if (!nextDesc || nextDesc === this.description) return;
+                this.description = nextDesc;
+                if (this.descriptionSpan && this.descriptionSpan.length) {
+                    this.descriptionSpan.text(nextDesc);
+                }
+                updateUpcomingTasks();
+                setCurrentTask(currentTask?.id, true);
+                saveState();
+                if (isTranslatedView) {
+                    applyTranslationView();
+                }
+                toastr.success('시나리오가 수정되었습니다.');
+            },
+        });
     }
 
     onBranchClick() {
