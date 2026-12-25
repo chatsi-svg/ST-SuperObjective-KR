@@ -2531,8 +2531,7 @@ class ObjectiveTask {
         const popupHtml = `
             <div class="objective_duration_modal">
                 <h4>시나리오 수정</h4>
-                <small>번역 보기 상태에서도 원문을 바로 수정할 수 있습니다.</small>
-                <div style="margin-top: 10px;">
+                <div style="margin-top: 8px;">
                     <textarea id="kobj-edit-task-textarea" class="text_pole" rows="5" style="width: 100%; box-sizing: border-box;">${esc(this.description)}</textarea>
                 </div>
             </div>
