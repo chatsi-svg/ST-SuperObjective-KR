@@ -4528,12 +4528,17 @@ async function outputGreetingToChat(greetingIndex, fallbackText = '') {
     const ctx = getContext();
     const char = ctx?.characters?.[ctx?.characterId];
     const greetings = getCharacterGreetings();
-    const found = greetings.find(g => g.index === greetingIndex);
-    const rawText = (found?.text || fallbackText || '').trim();
+    const cleanFallback = String(fallbackText || '').trim();
+    // 캐릭터 카드에서 그리팅 순서가 바뀌었더라도 원문 일치 항목을 우선 매칭해 오출력 방지
+    const foundByText = cleanFallback ? greetings.find(g => g.text === cleanFallback) : null;
+    const foundByIdx = greetings.find(g => g.index === greetingIndex);
+    const matched = foundByText || foundByIdx;
+    const rawText = (matched?.text || cleanFallback || '').trim();
     if (!rawText) {
         toastr.error('불러올 그리팅 원문을 찾지 못했습니다.');
         return false;
     }
+    const displayNum = (matched?.index ?? greetingIndex ?? 0) + 1;
 
     const renderedText = substituteParams(rawText);
     const charName = char?.name || substituteParams('{{char}}') || 'Character';
@@ -4555,12 +4560,12 @@ async function outputGreetingToChat(greetingIndex, fallbackText = '') {
             if (typeof ctx.saveChat === 'function') {
                 await ctx.saveChat();
             }
-            toastr.success(`그리팅 #${(greetingIndex ?? 0) + 1} 전문을 캐릭터 아웃풋으로 불러왔습니다.`);
+            toastr.success(`그리팅 #${displayNum} 전문을 캐릭터 아웃풋으로 불러왔습니다.`);
             return true;
         }
         if (typeof ctx?.executeSlashCommandsWithOptions === 'function') {
             await ctx.executeSlashCommandsWithOptions(`/sendas name="${charName.replace(/"/g, '\\"')}" ${renderedText}`);
-            toastr.success(`그리팅 #${(greetingIndex ?? 0) + 1} 전문을 캐릭터 아웃풋으로 불러왔습니다.`);
+            toastr.success(`그리팅 #${displayNum} 전문을 캐릭터 아웃풋으로 불러왔습니다.`);
             return true;
         }
     } catch (err) {
@@ -4778,12 +4783,25 @@ async function generateGreetingBridgeTasks(mode = 'new') {
             ? `\n\n[User's Connecting Story Note]\nIncorporate this requested flow naturally between milestones: ${hintText}`
             : '';
 
+        const existingMilestones = (currentObjective?.children || []).filter(t => t.taskType === 'greeting_milestone');
+        const isSameMilestone = (a, b) => {
+            const ta = String(a?.greetingText || a?.text || '').trim();
+            const tb = String(b?.greetingText || b?.text || '').trim();
+            if (ta && tb) return ta === tb;
+            const ia = typeof a?.greetingIndex === 'number' ? a.greetingIndex : a?.index;
+            const ib = typeof b?.greetingIndex === 'number' ? b.greetingIndex : b?.index;
+            return typeof ia === 'number' && ia === ib;
+        };
+        const firstAlreadyInList = mode === 'add' && existingMilestones.some(m => isSameMilestone(m, selected[0]));
+
         const milestonesBlock = selected
             .map((g, idx) => `[GREETING_${idx + 1}] (${g.label}):\n${g.text}`)
             .join('\n\n');
 
         const modeInstruction = mode === 'add'
-            ? `\n\n[Mode: Continue From Current Story]\nBridge naturally from the current ongoing conversation/story toward these target greeting milestones in order. Place connecting beats BEFORE [GREETING_1] as well so the story smoothly arrives at it.`
+            ? (firstAlreadyInList
+                ? `\n\n[Mode: Continue After Existing Milestone]\n[GREETING_1] is already an established milestone in the existing scenario list. Generate connecting beats AFTER [GREETING_1] leading naturally toward [GREETING_2]${selected.length > 2 ? ` through [GREETING_${selected.length}]` : ''}.`
+                : `\n\n[Mode: Continue From Current Story]\nBridge naturally from the current ongoing conversation/story toward these target greeting milestones in order. Place connecting beats BEFORE [GREETING_1] as well so the story smoothly arrives at it.`)
             : (selected.length === 1
                 ? `\n\n[Mode: Bridge To Target Greeting]\nBridge naturally from the current starting state toward [GREETING_1], placing connecting beats before [GREETING_1].`
                 : `\n\n[Mode: Chronological Greeting Chain]\nStart from [GREETING_1] and generate connecting beats between each consecutive milestone up to [GREETING_${selected.length}].`);
@@ -4817,7 +4835,12 @@ async function generateGreetingBridgeTasks(mode = 'new') {
         const firstChatMes = Array.isArray(ctx?.chat) && ctx.chat[0] && !ctx.chat[0].is_user ? String(ctx.chat[0].mes || '').trim() : '';
 
         let firstIncompleteTask = null;
+        let addedCount = 0;
         parsedItems.forEach((item, idx) => {
+            // 이어서 연결 시 기존 목록에 이미 있는 시작 이정표(예: 1-2 후 2-3 연결 시 2번)는 중복 추가 방지
+            if (mode === 'add' && idx === 0 && item.taskType === 'greeting_milestone' && existingMilestones.some(m => isSameMilestone(m, item))) {
+                return;
+            }
             const isAlreadyStartedFirstGreeting =
                 mode === 'new' &&
                 idx === 0 &&
@@ -4831,6 +4854,7 @@ async function generateGreetingBridgeTasks(mode = 'new') {
                 greetingText: item.greetingText,
                 completed: isAlreadyStartedFirstGreeting,
             });
+            addedCount++;
             if (!isAlreadyStartedFirstGreeting && !firstIncompleteTask) {
                 firstIncompleteTask = added;
             }
@@ -4843,7 +4867,7 @@ async function generateGreetingBridgeTasks(mode = 'new') {
             setCurrentTask();
         }
         saveState();
-        toastr.success(`${parsedItems.length}개의 그리팅 연결 시나리오를 생성했습니다!`);
+        toastr.success(`${addedCount}개의 그리팅 연결 시나리오를 생성했습니다!`);
     } catch (err) {
         console.error('[SuperDuperObjective] generateGreetingBridgeTasks error:', err);
         toastr.error(`그리팅 연결 생성 실패: ${err?.message || err}`);
