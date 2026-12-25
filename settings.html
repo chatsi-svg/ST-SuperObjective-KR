@@ -20,6 +20,10 @@
                     <rect x="12" y="9" width="1" height="1" fill="var(--SmartThemeEmColor, currentColor)"/>
                 </svg>
                 <span id="kobj-popup-title" class="kobj-title">시나리오달성기</span>
+                <div id="kobj-mode-switch" class="kobj-mode-switch" role="tablist" aria-label="모드 전환">
+                    <button id="kobj-mode-btn-normal" type="button" class="kobj-mode-btn is-active" data-mode="normal">일반</button>
+                    <button id="kobj-mode-btn-greeting" type="button" class="kobj-mode-btn" data-mode="greeting">그리팅</button>
+                </div>
                 <span id="kobj-view-badge" class="kobj-view-badge" style="display: none;">설정</span>
             </div>
             <div class="kobj-header-actions">
@@ -47,44 +51,85 @@
                 </div>
 
                 <div class="kobj-main-grid">
-                    <!-- 왼쪽 컬럼: 최종 목표 · 줄거리 제안 · 생성 · 장르/분위기 -->
+                    <!-- 왼쪽 컬럼: 일반 시나리오 모드 / 그리팅 연결 모드 · 공통 장르/분위기 -->
                     <div class="kobj-col-left">
                         <div class="kobj-card">
-                            <div class="kobj-btn-row" style="justify-content: space-between; align-items: center;">
-                                <label id="kobj-objective-label" for="objective-text" class="kobj-label">최종 목표</label>
-                                <div class="kobj-btn-row" style="gap: 4px; margin: 0;">
-                                    <button id="kobj-suggest-outlines" class="menu_button kobj-btn kobj-btn-sm" type="button" title="현재 대화 흐름과 관계성을 바탕으로 다음 줄거리 후보 3개를 제안받습니다">
-                                        <i class="fa-solid fa-wand-magic-sparkles"></i>
-                                        <span>줄거리 제안</span>
-                                    </button>
-                                    <button id="kobj-saved-outlines" class="menu_button kobj-btn kobj-btn-sm" type="button" title="이 채팅방에 저장해 둔 줄거리를 관리하고 바로 시나리오로 생성합니다">
-                                        <i class="fa-regular fa-bookmark"></i>
-                                        <span>저장된 줄거리</span>
+                            <!-- 일반 시나리오 모드 영역 (기존 구조 그대로 유지) -->
+                            <div id="kobj-normal-mode-panel">
+                                <div class="kobj-btn-row" style="justify-content: space-between; align-items: center;">
+                                    <label id="kobj-objective-label" for="objective-text" class="kobj-label">최종 목표</label>
+                                    <div class="kobj-btn-row" style="gap: 4px; margin: 0;">
+                                        <button id="kobj-suggest-outlines" class="menu_button kobj-btn kobj-btn-sm" type="button" title="현재 대화 흐름과 관계성을 바탕으로 다음 줄거리 후보 3개를 제안받습니다">
+                                            <i class="fa-solid fa-wand-magic-sparkles"></i>
+                                            <span>줄거리 제안</span>
+                                        </button>
+                                        <button id="kobj-saved-outlines" class="menu_button kobj-btn kobj-btn-sm" type="button" title="이 채팅방에 저장해 둔 줄거리를 관리하고 바로 시나리오로 생성합니다">
+                                            <i class="fa-regular fa-bookmark"></i>
+                                            <span>저장된 줄거리</span>
+                                        </button>
+                                    </div>
+                                </div>
+                                <textarea id="objective-text" class="text_pole kobj-textarea" rows="3" placeholder="원하는 최종 목표나 큰 줄기를 입력한 뒤 시나리오를 생성하세요. AI가 단계별로 목표를 달성하려 시도합니다."></textarea>
+
+                                <div class="kobj-btn-row">
+                                    <input id="objective-generate" class="menu_button kobj-btn" type="button" value="시나리오 자동 생성" />
+                                    <input id="objective-generate-more" class="menu_button kobj-btn" type="button" value="시나리오 추가 생성" />
+                                    <input id="objective-clear" class="menu_button kobj-btn kobj-btn-danger" type="button" value="전체 초기화" />
+                                    <button id="kobj-undo-tasks" class="menu_button kobj-btn kobj-btn-sm" type="button" title="방금 생성·추가·초기화하기 직전 시나리오 상태로 되돌립니다" disabled>
+                                        <i class="fa-solid fa-rotate-left"></i>
+                                        <span>되돌리기</span>
                                     </button>
                                 </div>
-                            </div>
-                            <textarea id="objective-text" class="text_pole kobj-textarea" rows="3" placeholder="원하는 최종 목표나 큰 줄기를 입력한 뒤 시나리오를 생성하세요. AI가 단계별로 목표를 달성하려 시도합니다."></textarea>
+                                <div class="kobj-hint" style="margin-top: -2px;">
+                                    자동 생성: 기존 목록을 비우고 새로 생성 · 추가 생성: 기존 목록을 유지하고 뒤에 이어서 추가
+                                </div>
 
-                            <div class="kobj-btn-row">
-                                <input id="objective-generate" class="menu_button kobj-btn" type="button" value="시나리오 자동 생성" />
-                                <input id="objective-generate-more" class="menu_button kobj-btn" type="button" value="시나리오 추가 생성" />
-                                <input id="objective-clear" class="menu_button kobj-btn kobj-btn-danger" type="button" value="전체 초기화" />
-                                <button id="kobj-undo-tasks" class="menu_button kobj-btn kobj-btn-sm" type="button" title="방금 생성·추가·초기화하기 직전 시나리오 상태로 되돌립니다" disabled>
-                                    <i class="fa-solid fa-rotate-left"></i>
-                                    <span>되돌리기</span>
-                                </button>
-                            </div>
-                            <div class="kobj-hint" style="margin-top: -2px;">
-                                자동 생성: 기존 목록을 비우고 새로 생성 · 추가 생성: 기존 목록을 유지하고 뒤에 이어서 추가
+                                <!-- 시나리오 생성 개수 선택 (상위 메인 화면에서만 표시) -->
+                                <div id="kobj-length-row" class="kobj-length-row">
+                                    <span class="kobj-ref-group-label">시나리오 생성 개수</span>
+                                    <div id="kobj-length-chips" class="kobj-chip-list">
+                                        <button type="button" class="kobj-chip" data-length="short">짧게 (3~5)</button>
+                                        <button type="button" class="kobj-chip is-selected" data-length="medium">보통 (6~8)</button>
+                                        <button type="button" class="kobj-chip" data-length="long">길게 (10~15)</button>
+                                    </div>
+                                </div>
                             </div>
 
-                            <!-- 시나리오 생성 개수 선택 (상위 메인 화면에서만 표시) -->
-                            <div id="kobj-length-row" class="kobj-length-row">
-                                <span class="kobj-ref-group-label">시나리오 생성 개수</span>
-                                <div id="kobj-length-chips" class="kobj-chip-list">
-                                    <button type="button" class="kobj-chip" data-length="short">짧게 (3~5)</button>
-                                    <button type="button" class="kobj-chip is-selected" data-length="medium">보통 (6~8)</button>
-                                    <button type="button" class="kobj-chip" data-length="long">길게 (10~15)</button>
+                            <!-- 그리팅 연결 모드 영역 -->
+                            <div id="kobj-greeting-mode-panel" class="kobj-greeting-panel" style="display: none;">
+                                <div class="kobj-btn-row" style="justify-content: space-between; align-items: center;">
+                                    <span class="kobj-label">캐릭터 그리팅 목록 (드래그로 순서 변경)</span>
+                                    <button id="kobj-greeting-refresh" class="menu_button kobj-btn kobj-btn-sm" type="button" title="현재 캐릭터의 그리팅 목록을 다시 불러옵니다">
+                                        <i class="fa-solid fa-rotate"></i>
+                                        <span>새로고침</span>
+                                    </button>
+                                </div>
+                                <div id="kobj-greeting-list" class="kobj-greeting-list"></div>
+
+                                <div class="kobj-length-row" style="margin-top: 4px;">
+                                    <div class="kobj-btn-row" style="justify-content: space-between; align-items: center; margin: 0;">
+                                        <span class="kobj-ref-group-label">그리팅 사이 연결 분량</span>
+                                        <label class="kobj-greeting-count-label">
+                                            직접 입력
+                                            <input id="kobj-greeting-bridge-count" type="number" min="1" max="15" placeholder="-" class="text_pole kobj-greeting-count-input" />
+                                            개
+                                        </label>
+                                    </div>
+                                    <div id="kobj-greeting-density-chips" class="kobj-chip-list">
+                                        <button type="button" class="kobj-chip" data-density="short">단기 (1~2개)</button>
+                                        <button type="button" class="kobj-chip is-selected" data-density="medium">중기 (3~5개)</button>
+                                        <button type="button" class="kobj-chip" data-density="long">장기 (6~10개)</button>
+                                    </div>
+                                </div>
+
+                                <div class="kobj-greeting-hint-wrap">
+                                    <label for="kobj-greeting-hint" class="kobj-ref-group-label">사이 서사 참고 메모 (선택 · 비우면 자동 생성)</label>
+                                    <textarea id="kobj-greeting-hint" class="text_pole kobj-textarea" rows="2" placeholder="예: 2번 그리팅 전에 사소한 오해로 다투는 장면을 넣어줘"></textarea>
+                                </div>
+
+                                <div class="kobj-btn-row">
+                                    <button id="kobj-greeting-gen-new" class="menu_button kobj-btn" type="button">선택한 그리팅 순서대로 새로 생성</button>
+                                    <button id="kobj-greeting-gen-add" class="menu_button kobj-btn" type="button">기존 서사 뒤에 이어서 연결</button>
                                 </div>
                             </div>
 

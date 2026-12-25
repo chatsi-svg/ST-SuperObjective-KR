@@ -2072,3 +2072,220 @@ dialog.popup:has(.kobj-outline-modal) .popup-controls,
     border-color: #0969da !important;
     box-shadow: 0 0 0 2px rgba(9, 105, 218, 0.15) !important;
 }
+
+/* 헤더 모드 전환 토글 (일반 | 그리팅) */
+.kobj-mode-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 8px;
+    background: #e5eaf0;
+    border: 1px solid #d0d7de;
+    margin-left: 4px;
+}
+
+.kobj-mode-btn {
+    border: none;
+    background: transparent;
+    color: #57606a;
+    font-size: calc(11.5px * var(--kobj-font-scale));
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 6px;
+    cursor: pointer;
+    white-space: nowrap;
+    word-break: keep-all;
+    transition: all 0.15s ease;
+}
+
+.kobj-mode-btn:hover {
+    color: #1f2328;
+}
+
+.kobj-mode-btn.is-active {
+    background: #ffffff;
+    color: #0969da;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.kobj-mode-btn.is-active[data-mode="greeting"] {
+    color: #6d28d9;
+}
+
+/* 그리팅 연결 패널 */
+.kobj-greeting-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.kobj-greeting-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 230px;
+    overflow-y: auto;
+    padding-right: 2px;
+}
+
+.kobj-greeting-item {
+    background: #ffffff;
+    border: 1px solid #d8dee4;
+    border-radius: 8px;
+    padding: 7px 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.kobj-greeting-row-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.kobj-greeting-drag {
+    color: #8c959f;
+    cursor: grab;
+    padding: 2px;
+    flex-shrink: 0;
+}
+
+.kobj-greeting-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: #ede9fe;
+    color: #6d28d9;
+    font-size: calc(11px * var(--kobj-font-scale));
+    font-weight: 700;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.kobj-greeting-preview {
+    flex: 1;
+    min-width: 0;
+    background: transparent;
+    border: none;
+    padding: 0;
+    text-align: left;
+    color: #1f2328;
+    font-size: calc(12.5px * var(--kobj-font-scale));
+    cursor: pointer;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.kobj-greeting-preview:hover {
+    text-decoration: underline;
+    color: #6d28d9;
+}
+
+.kobj-greeting-detail {
+    font-size: calc(12px * var(--kobj-font-scale));
+    line-height: 1.5;
+    color: #424a53;
+    background: #f6f8fa;
+    border: 1px solid #e1e5ea;
+    border-radius: 6px;
+    padding: 8px 10px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 140px;
+    overflow-y: auto;
+}
+
+.kobj-greeting-send-btn {
+    padding: 3px 7px;
+    border-radius: 6px;
+    border: 1px solid #d8b4fe;
+    background: #f5f3ff;
+    color: #6d28d9;
+    font-size: calc(11px * var(--kobj-font-scale));
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.kobj-greeting-send-btn:hover {
+    background: #ede9fe;
+    border-color: #7c3aed;
+}
+
+.kobj-greeting-count-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: calc(12px * var(--kobj-font-scale));
+    color: #57606a;
+    white-space: nowrap;
+}
+
+.kobj-greeting-count-input {
+    width: 48px !important;
+    padding: 2px 6px !important;
+    text-align: center;
+    font-size: calc(12px * var(--kobj-font-scale)) !important;
+}
+
+.kobj-greeting-hint-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+/* 오른쪽 시나리오 목록 내 그리팅 이정표(보기 전용) */
+.objective-task-item.kobj-milestone-item {
+    background: #f5f3ff !important;
+    border-color: #d8b4fe !important;
+}
+
+.kobj-milestone-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: #ede9fe;
+    color: #6d28d9;
+    font-size: calc(11px * var(--kobj-font-scale));
+    font-weight: 700;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.kobj-milestone-text {
+    color: #4c1d95 !important;
+    font-weight: 600;
+    cursor: default !important;
+}
+
+/* 퀵 팝업 모드 배지 */
+.kobj-quick-head-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.kobj-quick-mode-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    background: #ddf4ff;
+    color: #0969da;
+    white-space: nowrap;
+}
+
+.kobj-quick-mode-badge.is-greeting {
+    background: #ede9fe;
+    color: #6d28d9;
+}

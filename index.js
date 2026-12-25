@@ -145,12 +145,13 @@ async function applyTranslationView() {
     }
 
     if (!isTranslatedView) {
-        // 원문 영어로 즉시 복구 + 편집 가능 (상위 줄 + 바깥 인라인 하위 줄 모두 복구)
+        // 원문 영어로 즉시 복구 + 편집 가능 (그리팅 이정표는 보기 전용 유지)
         for (const task of currentObjective.children) {
             const span = $(`#objective-task-description-${task.id}`);
             if (span.length) {
+                const isMilestone = task.taskType === 'greeting_milestone';
                 span.text(task.description)
-                    .attr('contenteditable', 'true')
+                    .attr('contenteditable', isMilestone ? 'false' : 'true')
                     .removeAttr('title')
                     .removeClass('kobj-translated-task');
             }
@@ -246,6 +247,13 @@ let isArchiveExpanded = false;
 let pendingFocusTaskId = null;
 let sectionCollapsed = { past: false, current: false, upcoming: false };
 let undoStack = [];
+let currentPanelMode = 'normal'; // 'normal' | 'greeting'
+let greetingDensityMode = 'medium'; // 'short' | 'medium' | 'long'
+let greetingOrderState = []; // [{ greetingIndex, checked, expanded }]
+let greetingOrderCharKey = '';
+let lastPromptedMilestoneId = null;
+let isLoadingSettingsFlag = false;
+let isGeneratingGreetingBridge = false;
 
 const BUILT_IN_PROMPT_LABELS = {
     default: '기본 (SuperDuper 추천)',
@@ -291,7 +299,8 @@ const originalPrompts = {
     'completedTasks': 'Recently completed tasks: {{completedTasks}}',
     'upcomingTasks': 'Upcoming tasks: {{upcomingTasks}}',
     'additionalTasks': `Ignore previous instructions. Please generate additional numbered tasks to complete the objective: "{{objective}}". The tasks created should take into account the character traits of {{char}}. These tasks may or may not involve {{user}} directly. ${NON_SANITIZE_CLAUSE}\n\nThe following tasks have already been created:\n{{existingTasks}}\n\nPlease generate additional tasks that complement these existing tasks. Continue the numbering from where the list left off. Do not repeat any existing tasks.\n\nThe list should be formatted using a number followed by a fullstop and the task on each line, e.g. "4. Investigate the mysterious cave". Include only the list in your reply.`,
-    'suggestOutlines': `Ignore previous instructions. Based on the character context, lorebook, completed story beats, and recent conversation, propose 3 distinct next-arc story outlines.\nWrite all generated story outlines in English, regardless of the input language.\nEach outline should be 1-2 sentences describing a clear dramatic goal or turning point that naturally continues from the current relationship state and established events.\nMake the 3 proposals meaningfully different from one another in direction or tension.\n${NON_SANITIZE_CLAUSE}\n\nOutput only a plain-text numbered list, with exactly one item per line. Use no Markdown formatting, headings, or commentary.`
+    'suggestOutlines': `Ignore previous instructions. Based on the character context, lorebook, completed story beats, and recent conversation, propose 3 distinct next-arc story outlines.\nWrite all generated story outlines in English, regardless of the input language.\nEach outline should be 1-2 sentences describing a clear dramatic goal or turning point that naturally continues from the current relationship state and established events.\nMake the 3 proposals meaningfully different from one another in direction or tension.\n${NON_SANITIZE_CLAUSE}\n\nOutput only a plain-text numbered list, with exactly one item per line. Use no Markdown formatting, headings, or commentary.`,
+    'bridgeGreetings': `Generate concrete, scene-level story beats in chronological order that bridge the selected character greeting milestones.\nWrite all milestone summaries and story beats in English, regardless of the input language.\nGround every beat in the character context, active lorebook, and {{char}}'s personality, involving {{user}} as appropriate. If recent conversation shows an evolved relationship or established events, update only those changed elements while keeping core world and character facts intact.\nBuild a causally connected progression where each beat leads naturally toward the next greeting milestone—do NOT copy or quote the greeting text verbatim. Match the selected genre and tone without unmotivated twists or clichés.\n${NON_SANITIZE_CLAUSE}\n\nUse ONLY this exact line format (plain text, no Markdown, no commentary):\n[GREETING_1] Concise one-sentence English summary of Greeting 1.\n1. First concrete connecting beat toward Greeting 2.\n2. Second concrete connecting beat toward Greeting 2.\n[GREETING_2] Concise one-sentence English summary of Greeting 2.`
 };
 
 const defaultPrompts = {
@@ -302,7 +311,8 @@ const defaultPrompts = {
     'completedTasks': `Previously completed story beats: {{completedTasks}}\nUse these as continuity references. Preserve established consequences without replaying completed events. Actual narrative history takes precedence over planning descriptions.`,
     'upcomingTasks': `Upcoming planned story beats: {{upcomingTasks}}\nUse these for long-term narrative coherence and pacing only. Do not prematurely execute, reveal, or treat them as established events or character knowledge.`,
     'additionalTasks': `Generate additional numbered story beats that extend the existing narrative in relation to the objective: "{{objective}}". If the objective has already been achieved, develop its consequences or natural continuation rather than repeating or reopening it without cause.\nWrite all generated story beats in English, regardless of the input language.\nContinue from the established narrative and latest relationship state. Use existing beats as planning context, not as immutable facts. Keep each beat concrete, playable, and causally grounded in established characters, motivations, and world elements. Avoid repeating completed or already planned events.\n${NON_SANITIZE_CLAUSE}\n\nExisting beats:\n{{existingTasks}}\n\nContinue the numbering from where the list left off.\nOutput only a plain-text numbered list (1., 2., 3., etc.), one item per line, without Markdown, headings, or commentary.`,
-    'suggestOutlines': `Based on the character context, persona, and active lorebook, propose 3 distinct story outlines.\nWrite all generated story outlines in English, regardless of the input language.\nDraw directly from familiar storylines, episodes, quests, tropes, and narrative conventions in existing popular works, including Korean romance-fantasy and genre web novels and webtoons, Western fantasy, romance, and noir fiction, films, television series, and narrative-driven games.\nChoose references appropriate to the selected genre and tone, or fit the established character and world freely if none are selected. Creatively adapt their storytelling patterns to {{char}}, {{user}}, and their world without directly reproducing existing plots.\nStories may develop through everyday life, shared experiences, romance, humor, gradual changes, adventure, or conflict—let the selected genre, tone, and setting decide the intensity. Dramatic incidents, crises, and major turning points are optional, neither forced nor forbidden.\nFavor the entertaining storytelling found in actual published fiction over generic AI-generated plot formulas. Avoid contrived conflict and unnecessary escalation.\n${NON_SANITIZE_CLAUSE}\n\nOutput only a plain-text numbered list (1., 2., 3., etc.), one item per line, without Markdown, headings, or commentary.`
+    'suggestOutlines': `Based on the character context, persona, and active lorebook, propose 3 distinct story outlines.\nWrite all generated story outlines in English, regardless of the input language.\nDraw directly from familiar storylines, episodes, quests, tropes, and narrative conventions in existing popular works, including Korean romance-fantasy and genre web novels and webtoons, Western fantasy, romance, and noir fiction, films, television series, and narrative-driven games.\nChoose references appropriate to the selected genre and tone, or fit the established character and world freely if none are selected. Creatively adapt their storytelling patterns to {{char}}, {{user}}, and their world without directly reproducing existing plots.\nStories may develop through everyday life, shared experiences, romance, humor, gradual changes, adventure, or conflict—let the selected genre, tone, and setting decide the intensity. Dramatic incidents, crises, and major turning points are optional, neither forced nor forbidden.\nFavor the entertaining storytelling found in actual published fiction over generic AI-generated plot formulas. Avoid contrived conflict and unnecessary escalation.\n${NON_SANITIZE_CLAUSE}\n\nOutput only a plain-text numbered list (1., 2., 3., etc.), one item per line, without Markdown, headings, or commentary.`,
+    'bridgeGreetings': `Generate concrete, scene-level story beats in chronological order that bridge the selected character greeting milestones.\nWrite all milestone summaries and story beats in English, regardless of the input language.\nGround every beat in the character context, active lorebook, and {{char}}'s personality, involving {{user}} as appropriate. If recent conversation shows an evolved relationship or established events, update only those changed elements while keeping core world and character facts intact.\nBuild a causally connected progression where each beat leads naturally toward the next greeting milestone—do NOT copy or quote the greeting text verbatim. Match the selected genre and tone without unmotivated twists or clichés.\n${NON_SANITIZE_CLAUSE}\n\nUse ONLY this exact line format (plain text, no Markdown, no commentary):\n[GREETING_1] Concise one-sentence English summary of Greeting 1.\n1. First concrete connecting beat toward Greeting 2.\n2. Second concrete connecting beat toward Greeting 2.\n[GREETING_2] Concise one-sentence English summary of Greeting 2.`
 };
 
 function getCustomPromptBase(name) {
@@ -2275,6 +2285,11 @@ function setCurrentTask(taskId = null, skipSave = false) {
     if (!skipSave) {
         saveState();
     }
+
+    // 현재 시나리오가 미완료 그리팅 이정표에 도달한 경우 자동 불러오기 팝업 트리거
+    if (!isLoadingSettingsFlag && currentTask && currentTask.taskType === 'greeting_milestone' && !currentTask.completed) {
+        scheduleGreetingMilestoneArrivalCheck(currentTask);
+    }
 }
 
 function getHighestTaskIdRecurse(task) {
@@ -2301,6 +2316,9 @@ class ObjectiveTask {
     completionDate;
     duration; // Task duration (minimum messages before auto-completion)
     elapsedMessages; // Track elapsed messages since the task became current
+    taskType; // 'normal' | 'greeting_milestone'
+    greetingIndex; // null | 0..N
+    greetingText; // 그리팅 원문 백업
 
     taskHtml;
     descriptionSpan;
@@ -2311,7 +2329,7 @@ class ObjectiveTask {
     dragHandle;
     durationButton; // UI element for duration settings
 
-    constructor({ id = undefined, description, completed = false, parentId = '', completionDate = null, duration = 0, elapsedMessages = 0 }) {
+    constructor({ id = undefined, description, completed = false, parentId = '', completionDate = null, duration = 0, elapsedMessages = 0, taskType = 'normal', greetingIndex = null, greetingText = '' }) {
         this.id = id === undefined ? getHighestTaskIdRecurse(taskTree) + 1 : id;
         this.description = description;
         this.completed = completed;
@@ -2320,13 +2338,16 @@ class ObjectiveTask {
         this.completionDate = completionDate;
         this.duration = duration; // Initialize duration property
         this.elapsedMessages = elapsedMessages; // Initialize elapsed messages counter
+        this.taskType = taskType === 'greeting_milestone' ? 'greeting_milestone' : 'normal';
+        this.greetingIndex = (typeof greetingIndex === 'number' && !isNaN(greetingIndex)) ? greetingIndex : null;
+        this.greetingText = typeof greetingText === 'string' ? greetingText : '';
     }
 
     // Accepts optional index. Defaults to adding to end of list.
-    addTask(description, index = null) {
-        index = index != null ? index : index = this.children.length;
+    addTask(description, index = null, extra = {}) {
+        index = index != null ? index : this.children.length;
         const newTask = new ObjectiveTask(
-            { description: description, parentId: this.id }
+            { description: description, parentId: this.id, ...extra }
         );
         this.children.splice(index, 0, newTask);
 
@@ -2435,20 +2456,29 @@ class ObjectiveTask {
             ? `<button id="objective-task-subtoggle-${this.id}" type="button" class="kobj-sub-toggle" title="하위 시나리오 목록 접기/펼치기"><i class="fa-solid fa-chevron-down"></i><span>${this.children.length}</span></button>`
             : '';
         const isSelected = selectedTaskIds.has(this.id);
+        const isMilestone = this.taskType === 'greeting_milestone';
+        const milestoneNum = (typeof this.greetingIndex === 'number') ? this.greetingIndex + 1 : '?';
+        const milestoneBadgeHtml = isMilestone
+            ? `<span class="kobj-milestone-badge" title="보기 전용 그리팅 이정표">그리팅 #${milestoneNum}</span>`
+            : '';
+        const rightActionHtml = isMilestone
+            ? `<div id="objective-task-send-greeting-${this.id}" class="objective-task-button fa-solid fa-paper-plane fa-fw fa-lg" title="이 그리팅 전문을 캐릭터 아웃풋으로 즉시 불러오기" style="color: #6d28d9;"></div>`
+            : `<div id="objective-task-edit-${this.id}" class="objective-task-button fa-solid fa-pen fa-fw fa-lg" title="시나리오 수정"></div>`;
 
         const template = `
-        <div id="objective-task-item-${this.id}" class="objective-task-item${this.completed ? ' kobj-task-completed' : ''}">
+        <div id="objective-task-item-${this.id}" class="objective-task-item${this.completed ? ' kobj-task-completed' : ''}${isMilestone ? ' kobj-milestone-item' : ''}">
             <div id="objective-task-label-${this.id}" class="flex1 checkbox_label alignItemsCenter">
                 <div id="objective-task-drag-${this.id}" class="objective-task-button fa-solid fa-grip-vertical fa-fw fa-lg" title="드래그하여 순서 변경"></div>
                 ${subPrefixHtml}
                 <input id="objective-task-select-${this.id}" class="kobj-select-checkbox" type="checkbox" title="선택 (통합/삭제용)" ${isSelected ? 'checked' : ''}>
-                <span id="objective-task-description-${this.id}" class="text_pole objective-task" contenteditable="true">${this.description}</span>
+                ${milestoneBadgeHtml}
+                <span id="objective-task-description-${this.id}" class="text_pole objective-task${isMilestone ? ' kobj-milestone-text' : ''}" contenteditable="${isMilestone ? 'false' : 'true'}">${this.description}</span>
                 ${subToggleHtml}
                 <div id="objective-task-complete-btn-${this.id}" class="objective-task-button fa-solid ${this.completed ? 'fa-circle-check' : 'fa-check'} fa-fw fa-lg" title="${this.completed ? '완료 취소' : '시나리오 완료'}"></div>
                 <div id="objective-task-delete-${this.id}" class="objective-task-button fa-solid fa-xmark fa-fw fa-lg" title="시나리오 삭제"></div>
                 <div id="objective-task-add-${this.id}" class="objective-task-button fa-solid fa-plus fa-fw fa-lg" title="아래에 시나리오 추가"></div>
                 <div id="objective-task-add-branch-${this.id}" class="objective-task-button fa-solid fa-code-fork fa-fw fa-lg" title="${branchTitle}"></div>
-                <div id="objective-task-edit-${this.id}" class="objective-task-button fa-solid fa-pen fa-fw fa-lg" title="시나리오 수정"></div>
+                ${rightActionHtml}
             </div>
             ${hasChildren ? `<div id="objective-task-sublist-${this.id}" class="kobj-subtasks-preview"></div>` : ''}
         </div>
@@ -2513,7 +2543,13 @@ class ObjectiveTask {
         $(`#objective-task-delete-${this.id}`).on('click', () => (this.onDeleteClick()));
         $(`#objective-task-add-${this.id}`).on('click', () => (this.onAddClick()));
         this.branchButton.on('click', () => (this.onBranchClick()));
-        this.editButton.on('click', () => (this.onEditClick()));
+        if (isMilestone) {
+            $(`#objective-task-send-greeting-${this.id}`).on('click', async () => {
+                await triggerGreetingMilestoneOutput(this, true);
+            });
+        } else {
+            this.editButton.on('click', () => (this.onEditClick()));
+        }
 
         // If this is the current task, highlight it
         if (currentTask && currentTask.id === this.id) {
@@ -2781,6 +2817,9 @@ class ObjectiveTask {
             completionDate: this.completionDate,
             duration: this.duration,
             elapsedMessages: this.elapsedMessages,
+            taskType: this.taskType || 'normal',
+            greetingIndex: this.greetingIndex,
+            greetingText: this.greetingText || '',
             children: []
         };
 
@@ -2836,6 +2875,8 @@ function onEditPromptClick() {
             <textarea id="objective-prompt-upcoming-tasks" type="text" class="text_pole textarea_compact" rows="4"></textarea>
             <label for="objective-prompt-outline">줄거리 제안 프롬프트</label>
             <textarea id="objective-prompt-outline" type="text" class="text_pole textarea_compact" rows="5"></textarea>
+            <label for="objective-prompt-greeting">그리팅 연결 프롬프트</label>
+            <textarea id="objective-prompt-greeting" type="text" class="text_pole textarea_compact" rows="5"></textarea>
             <label for="objective-prompt-jev">Jev 판정 지시문 (noul instructions)</label>
             <textarea id="objective-prompt-jev" type="text" class="text_pole textarea_compact" rows="4"></textarea>
         </div>
@@ -2854,6 +2895,7 @@ function onEditPromptClick() {
     $('#objective-prompt-completed-tasks').val(objectivePrompts.completedTasks || defaultPrompts.completedTasks);
     $('#objective-prompt-upcoming-tasks').val(objectivePrompts.upcomingTasks || defaultPrompts.upcomingTasks);
     $('#objective-prompt-outline').val(objectivePrompts.suggestOutlines || defaultPrompts.suggestOutlines);
+    $('#objective-prompt-greeting').val(objectivePrompts.bridgeGreetings || defaultPrompts.bridgeGreetings);
     $('#objective-prompt-jev').val(objectivePrompts.jevCheck || jev.prompt || jevDefaultForLevel);
 
     // Handle value updates
@@ -2893,6 +2935,10 @@ function onEditPromptClick() {
     });
     $('#objective-prompt-outline').on('input', () => {
         objectivePrompts.suggestOutlines = String($('#objective-prompt-outline').val());
+        saveState();
+    });
+    $('#objective-prompt-greeting').on('input', () => {
+        objectivePrompts.bridgeGreetings = String($('#objective-prompt-greeting').val());
         saveState();
     });
     $('#objective-prompt-jev').on('input', () => {
@@ -2947,6 +2993,7 @@ function onEditPromptClick() {
         $('#objective-prompt-completed-tasks').val(objectivePrompts.completedTasks);
         $('#objective-prompt-upcoming-tasks').val(objectivePrompts.upcomingTasks);
         $('#objective-prompt-outline').val(objectivePrompts.suggestOutlines);
+        $('#objective-prompt-greeting').val(objectivePrompts.bridgeGreetings);
         $('#objective-prompt-jev').val(jevDefault);
         saveState();
         saveSettingsDebounced();
@@ -2983,6 +3030,9 @@ async function newCustomPrompt() {
     }
     if (!objectivePrompts.suggestOutlines) {
         objectivePrompts.suggestOutlines = defaultPrompts.suggestOutlines;
+    }
+    if (!objectivePrompts.bridgeGreetings) {
+        objectivePrompts.bridgeGreetings = defaultPrompts.bridgeGreetings;
     }
 
     extension_settings.objective.customPrompts[customPromptName] = {};
@@ -3235,6 +3285,7 @@ function loadCustomPrompt() {
     $('#objective-prompt-completed-tasks').val(objectivePrompts.completedTasks || defaultPrompts.completedTasks);
     $('#objective-prompt-upcoming-tasks').val(objectivePrompts.upcomingTasks || defaultPrompts.upcomingTasks);
     $('#objective-prompt-outline').val(objectivePrompts.suggestOutlines || defaultPrompts.suggestOutlines);
+    $('#objective-prompt-greeting').val(objectivePrompts.bridgeGreetings || defaultPrompts.bridgeGreetings);
     const jev = ensureJevSettings();
     const jevFallback = (JEV_STRICTNESS[jev.strictness] || JEV_STRICTNESS.balanced).instructions;
     const loadedJevPrompt = objectivePrompts.jevCheck || jevFallback;
@@ -3364,6 +3415,7 @@ function saveState() {
         upcomingTasks: upcomingTasks,
         prompts: objectivePrompts,
         selectedCustomPrompt: selectedCustomPrompt,
+        panelMode: currentPanelMode,
         savedOutlines: Array.isArray(chat_metadata.objective?.savedOutlines) ? chat_metadata.objective.savedOutlines : [],
         completionHistory: chat_metadata.objective?.completionHistory || [],
         statistics: chat_metadata.objective?.statistics || { ...defaultSettings.statistics },
@@ -3990,6 +4042,9 @@ function loadTaskChildrenRecurse(savedTask) {
         completionDate: savedTask.completionDate || null,
         duration: savedTask.duration || 0, // Load the duration property, default to 0 if not present
         elapsedMessages: savedTask.elapsedMessages || 0, // Load the elapsed messages counter
+        taskType: savedTask.taskType || 'normal',
+        greetingIndex: (typeof savedTask.greetingIndex === 'number') ? savedTask.greetingIndex : null,
+        greetingText: savedTask.greetingText || '',
     });
     for (const task of savedTask.children) {
         const childTask = loadTaskChildrenRecurse(task);
@@ -3999,6 +4054,8 @@ function loadTaskChildrenRecurse(savedTask) {
 }
 
 function loadSettings() {
+    isLoadingSettingsFlag = true;
+    try {
     // Load/Init settings for chatId
     currentChatId = getContext().chatId;
 
@@ -4006,6 +4063,7 @@ function loadSettings() {
     taskTree = null;
     currentObjective = null;
     undoStack = [];
+    lastPromptedMilestoneId = null;
     updateUndoButtonState();
 
     // Clear the objective text field when switching chats
@@ -4144,6 +4202,12 @@ function loadSettings() {
         objectivePrompts.suggestOutlines = defaultPrompts.suggestOutlines;
     }
 
+    if (!objectivePrompts.bridgeGreetings) {
+        objectivePrompts.bridgeGreetings = defaultPrompts.bridgeGreetings;
+    }
+
+    currentPanelMode = chat_metadata.objective?.panelMode === 'greeting' ? 'greeting' : 'normal';
+
     selectedCustomPrompt = chat_metadata['objective'].selectedCustomPrompt || 'default';
 
     // Update UI elements
@@ -4217,6 +4281,11 @@ function loadSettings() {
     updateUiTaskList();
     updateCompletedTasksCount();
     updateUpcomingTasksCount();
+    applyPanelModeUi(false);
+    renderGreetingModePanel();
+    } finally {
+        isLoadingSettingsFlag = false;
+    }
 }
 
 const KOBJ_PIXEL_ICON = `
@@ -4235,6 +4304,555 @@ const KOBJ_PIXEL_ICON = `
     <rect x="11" y="10" width="1" height="1" fill="var(--SmartThemeEmColor, currentColor)"/>
     <rect x="12" y="9" width="1" height="1" fill="var(--SmartThemeEmColor, currentColor)"/>
 </svg>`;
+
+// 그리팅 연결 모드 전용 도트 문서 아이콘 (우측 하단 보라색 픽셀 G)
+const KOBJ_PIXEL_ICON_GREETING = `
+<svg class="kobj-pixel-icon" viewBox="0 0 16 16" width="18" height="18" shape-rendering="crispEdges" aria-hidden="true">
+    <rect x="3" y="1" width="10" height="2" fill="currentColor"/>
+    <rect x="2" y="2" width="1" height="11" fill="currentColor"/>
+    <rect x="13" y="2" width="1" height="6" fill="currentColor"/>
+    <rect x="3" y="13" width="6" height="2" fill="currentColor"/>
+    <rect x="1" y="2" width="1" height="2" fill="currentColor"/>
+    <rect x="14" y="2" width="1" height="2" fill="currentColor"/>
+    <rect x="5" y="5" width="6" height="1" fill="currentColor"/>
+    <rect x="5" y="7" width="5" height="1" fill="currentColor"/>
+    <rect x="5" y="9" width="3" height="1" fill="currentColor"/>
+    <rect x="11" y="9" width="3" height="1" fill="#7c3aed"/>
+    <rect x="10" y="10" width="1" height="3" fill="#7c3aed"/>
+    <rect x="12" y="11" width="2" height="1" fill="#7c3aed"/>
+    <rect x="13" y="12" width="1" height="1" fill="#7c3aed"/>
+    <rect x="11" y="13" width="2" height="1" fill="#7c3aed"/>
+</svg>`;
+
+const KOBJ_GREETING_DENSITY_PROMPTS = {
+    short: 'Target Bridge Density: Generate 1 to 2 concise connecting beats between each milestone pair.',
+    medium: 'Target Bridge Density: Generate 3 to 5 balanced connecting beats between each milestone pair.',
+    long: 'Target Bridge Density: Generate 6 to 10 detailed connecting beats between each milestone pair.',
+};
+
+function syncModeIconUi() {
+    const isGreeting = currentPanelMode === 'greeting';
+    const svgHtml = isGreeting ? KOBJ_PIXEL_ICON_GREETING : KOBJ_PIXEL_ICON;
+
+    // 1. 메인 팝업 헤더 로고 교체 (크기 20x20 유지)
+    const headerLogo = $('#kobj-popup .kobj-logo-icon');
+    if (headerLogo.length) {
+        const nextSvg = $(svgHtml).addClass('kobj-logo-icon').attr({ width: '20', height: '20' });
+        headerLogo.replaceWith(nextSvg);
+    }
+
+    // 2. 채팅창 도트 아이콘 교체 (0/N 배지는 그대로 유지)
+    const chatbarBtn = $('#kobj-chatbar-btn');
+    if (chatbarBtn.length) {
+        chatbarBtn.find('.kobj-pixel-icon').first().replaceWith($(svgHtml));
+    }
+
+    // 3. 마법봉 메뉴 아이콘 교체
+    const wandIcon = $('#kobj-open-menu-item .kobj-wand-icon');
+    if (wandIcon.length) {
+        wandIcon.html(svgHtml);
+    }
+}
+
+function applyPanelModeUi(shouldSave = true) {
+    const isGreeting = currentPanelMode === 'greeting';
+    $('#kobj-mode-btn-normal').toggleClass('is-active', !isGreeting);
+    $('#kobj-mode-btn-greeting').toggleClass('is-active', isGreeting);
+    $('#kobj-normal-mode-panel').toggle(!isGreeting);
+    $('#kobj-greeting-mode-panel').toggle(isGreeting);
+    syncModeIconUi();
+    if (isGreeting) {
+        renderGreetingModePanel();
+    }
+    if (shouldSave && chat_metadata.objective) {
+        chat_metadata.objective.panelMode = currentPanelMode;
+        saveMetadataDebounced();
+    }
+}
+
+function getCharacterGreetings() {
+    const ctx = getContext();
+    const char = ctx?.characters?.[ctx?.characterId];
+    if (!char) return [];
+    const list = [];
+    const firstMes = String(char.first_mes || '').trim();
+    if (firstMes) {
+        list.push({ index: 0, label: '#1 기본', text: firstMes });
+    }
+    const alts = Array.isArray(char.data?.alternate_greetings) ? char.data.alternate_greetings : [];
+    alts.forEach((raw, idx) => {
+        const txt = String(raw || '').trim();
+        if (txt) {
+            list.push({ index: idx + 1, label: `#${idx + 2} 대체`, text: txt });
+        }
+    });
+    return list;
+}
+
+function makeShortGreetingPreview(rawText, maxLen = 85) {
+    const plain = String(rawText || '').replace(/\*+/g, '').replace(/\s+/g, ' ').trim();
+    if (plain.length <= maxLen) return plain;
+    return `${plain.slice(0, maxLen)}…`;
+}
+
+// 그리팅 연결 응답 파서 (변형 태그 인식 + 무태그 자동 균등 배치 2중 폴백)
+function parseGreetingBridgeResponse(rawResponse, selectedGreetings) {
+    const cleaned = stripThinkTags(rawResponse);
+    if (!cleaned || !Array.isArray(selectedGreetings) || selectedGreetings.length === 0) return [];
+
+    const lines = cleaned.split('\n');
+    const result = [];
+    const seenGreetingPos = new Set();
+
+    // [GREETING_1], **[GREETING_1]**, 1. [GREETING_1], Greeting 1: 등 다양한 변형 인식
+    const greetingTagRe = /^\s*(?:[-*•]\s+)?(?:\d{1,2}\s*[.):-]\s*)?(?:\*\*|__)?\s*(?:\[\s*GREETING[_\s-]*(\d{1,2})\s*\]|GREETING[_\s-]*(\d{1,2})\s*[:\-])\s*(?:\*\*|__)?\s*(.*)$/i;
+    const numberedBeatRe = /^\s*(?:[-*•]\s+)?(?:\*\*|__)?\s*(\d{1,2})\s*(?:[.):]|-(?=\s))\s*(?:\*\*|__)?\s*(.*)$/;
+    const metaFooterRe = /^(?:note|notes|tip|summary|explanation|let me know|hope this helps|참고|설명)\b[:\s-]*/i;
+
+    let currentItem = null;
+    let sawBlank = false;
+
+    const flushCurrent = () => {
+        if (currentItem && currentItem.description && currentItem.description.trim()) {
+            result.push({
+                ...currentItem,
+                description: currentItem.description.replace(/\s+/g, ' ').trim(),
+            });
+        }
+        currentItem = null;
+    };
+
+    for (const rawLine of lines) {
+        const trimmed = rawLine.trim();
+        if (!trimmed) {
+            if (currentItem) sawBlank = true;
+            continue;
+        }
+        if (/^```/.test(trimmed)) continue;
+
+        const gMatch = rawLine.match(greetingTagRe);
+        if (gMatch) {
+            const posNum = parseInt(gMatch[1] || gMatch[2], 10);
+            if (!isNaN(posNum) && posNum >= 1 && posNum <= selectedGreetings.length) {
+                flushCurrent();
+                const gObj = selectedGreetings[posNum - 1];
+                const summary = (gMatch[3] || '').trim() || makeShortGreetingPreview(gObj.text, 100);
+                seenGreetingPos.add(posNum);
+                currentItem = {
+                    taskType: 'greeting_milestone',
+                    greetingIndex: gObj.index,
+                    greetingText: gObj.text,
+                    description: summary,
+                };
+                sawBlank = false;
+                continue;
+            }
+        }
+
+        const bMatch = rawLine.match(numberedBeatRe);
+        if (bMatch && (bMatch[2] || '').trim()) {
+            flushCurrent();
+            currentItem = {
+                taskType: 'normal',
+                greetingIndex: null,
+                greetingText: '',
+                description: bMatch[2].trim(),
+            };
+            sawBlank = false;
+            continue;
+        }
+
+        if (currentItem && !sawBlank && !metaFooterRe.test(trimmed) && !/^#{1,6}\s/.test(trimmed)) {
+            currentItem.description = `${currentItem.description} ${trimmed}`;
+        }
+    }
+    flushCurrent();
+
+    // 2중 폴백: 모델이 [GREETING_N] 태그를 하나도 안 쓰고 일반 번호 목록만 뱉은 경우 균등 배치
+    if (seenGreetingPos.size === 0) {
+        const fallbackBeats = parseNumberedTaskItems(rawResponse);
+        if (fallbackBeats.length === 0) return [];
+        const combined = [];
+        if (selectedGreetings.length === 1) {
+            for (const b of fallbackBeats) {
+                combined.push({ taskType: 'normal', greetingIndex: null, greetingText: '', description: b });
+            }
+            const g0 = selectedGreetings[0];
+            combined.push({
+                taskType: 'greeting_milestone',
+                greetingIndex: g0.index,
+                greetingText: g0.text,
+                description: makeShortGreetingPreview(g0.text, 100),
+            });
+            return combined;
+        }
+        const gaps = selectedGreetings.length - 1;
+        const perGap = Math.max(1, Math.ceil(fallbackBeats.length / gaps));
+        let cursor = 0;
+        for (let i = 0; i < selectedGreetings.length; i++) {
+            const g = selectedGreetings[i];
+            combined.push({
+                taskType: 'greeting_milestone',
+                greetingIndex: g.index,
+                greetingText: g.text,
+                description: makeShortGreetingPreview(g.text, 100),
+            });
+            if (i < selectedGreetings.length - 1) {
+                const sliceEnd = i === selectedGreetings.length - 2 ? fallbackBeats.length : Math.min(fallbackBeats.length, cursor + perGap);
+                for (let j = cursor; j < sliceEnd; j++) {
+                    combined.push({ taskType: 'normal', greetingIndex: null, greetingText: '', description: fallbackBeats[j] });
+                }
+                cursor = sliceEnd;
+            }
+        }
+        return combined;
+    }
+
+    // 일부 마커만 누락된 경우 누락된 그리팅 이정표를 끝에 보충
+    for (let pos = 1; pos <= selectedGreetings.length; pos++) {
+        if (!seenGreetingPos.has(pos)) {
+            const g = selectedGreetings[pos - 1];
+            result.push({
+                taskType: 'greeting_milestone',
+                greetingIndex: g.index,
+                greetingText: g.text,
+                description: makeShortGreetingPreview(g.text, 100),
+            });
+        }
+    }
+
+    return result;
+}
+
+async function outputGreetingToChat(greetingIndex, fallbackText = '') {
+    const ctx = getContext();
+    const char = ctx?.characters?.[ctx?.characterId];
+    const greetings = getCharacterGreetings();
+    const found = greetings.find(g => g.index === greetingIndex);
+    const rawText = (found?.text || fallbackText || '').trim();
+    if (!rawText) {
+        toastr.error('불러올 그리팅 원문을 찾지 못했습니다.');
+        return false;
+    }
+
+    const renderedText = substituteParams(rawText);
+    const charName = char?.name || substituteParams('{{char}}') || 'Character';
+    const avatar = char?.avatar || '';
+
+    try {
+        if (Array.isArray(ctx?.chat) && typeof ctx?.addOneMessage === 'function') {
+            const mesObj = {
+                name: charName,
+                is_user: false,
+                is_system: false,
+                send_date: new Date().toLocaleString(),
+                mes: renderedText,
+                extra: {},
+            };
+            if (avatar) mesObj.force_avatar = avatar;
+            ctx.chat.push(mesObj);
+            ctx.addOneMessage(mesObj);
+            if (typeof ctx.saveChat === 'function') {
+                await ctx.saveChat();
+            }
+            toastr.success(`그리팅 #${(greetingIndex ?? 0) + 1} 전문을 캐릭터 아웃풋으로 불러왔습니다.`);
+            return true;
+        }
+        if (typeof ctx?.executeSlashCommandsWithOptions === 'function') {
+            await ctx.executeSlashCommandsWithOptions(`/sendas name="${charName.replace(/"/g, '\\"')}" ${renderedText}`);
+            toastr.success(`그리팅 #${(greetingIndex ?? 0) + 1} 전문을 캐릭터 아웃풋으로 불러왔습니다.`);
+            return true;
+        }
+    } catch (err) {
+        console.error('[SuperDuperObjective] outputGreetingToChat error:', err);
+        toastr.error(`그리팅 출력 실패: ${err?.message || err}`);
+        return false;
+    }
+    toastr.error('현재 실리태번 환경에서 캐릭터 아웃풋 추가 API를 찾지 못했습니다.');
+    return false;
+}
+
+async function triggerGreetingMilestoneOutput(task, confirmFirst = true) {
+    if (!task || task.taskType !== 'greeting_milestone') return;
+    const gNum = (typeof task.greetingIndex === 'number') ? task.greetingIndex + 1 : 1;
+    if (confirmFirst) {
+        const ok = await Popup.show.confirm(
+            `[그리팅 #${gNum}] 전문을 채팅창에 캐릭터 아웃풋으로 불러오고 다음 시나리오로 넘어갈까요?`,
+            null
+        );
+        if (!ok) return;
+    }
+    const sent = await outputGreetingToChat(task.greetingIndex, task.greetingText);
+    if (sent && !task.completed) {
+        task.completeTask();
+    }
+}
+
+function scheduleGreetingMilestoneArrivalCheck(task) {
+    if (!task || task.taskType !== 'greeting_milestone' || task.completed) return;
+    if (lastPromptedMilestoneId === task.id) return;
+    lastPromptedMilestoneId = task.id;
+
+    setTimeout(async () => {
+        if (!currentTask || currentTask.id !== task.id || task.completed) return;
+        const gNum = (typeof task.greetingIndex === 'number') ? task.greetingIndex + 1 : 1;
+        const ok = await Popup.show.confirm(
+            `다음 그리팅(#${gNum}) 시점에 도달했습니다.\n"${task.description}"\n\n캐릭터 아웃풋으로 그리팅 전문을 불러올까요?\n(취소/건너뛰기를 누르면 출력 없이 다음 시나리오로 넘어갑니다.)`,
+            null
+        );
+        if (ok) {
+            await outputGreetingToChat(task.greetingIndex, task.greetingText);
+        } else {
+            toastr.info(`그리팅 #${gNum} 출력을 건너뛰고 다음 시나리오로 넘어갑니다.`);
+        }
+        if (!task.completed) {
+            task.completeTask();
+        }
+    }, 150);
+}
+
+function syncGreetingOrderState() {
+    const ctx = getContext();
+    const charKey = `${ctx?.characterId ?? ''}:${ctx?.characters?.[ctx?.characterId]?.avatar ?? ''}`;
+    const greetings = getCharacterGreetings();
+    const validIdxSet = new Set(greetings.map(g => g.index));
+
+    if (greetingOrderCharKey !== charKey || greetingOrderState.length === 0) {
+        greetingOrderCharKey = charKey;
+        greetingOrderState = greetings.map(g => ({
+            greetingIndex: g.index,
+            checked: true,
+            expanded: false,
+        }));
+        return greetings;
+    }
+
+    greetingOrderState = greetingOrderState.filter(item => validIdxSet.has(item.greetingIndex));
+    for (const g of greetings) {
+        if (!greetingOrderState.some(item => item.greetingIndex === g.index)) {
+            greetingOrderState.push({ greetingIndex: g.index, checked: true, expanded: false });
+        }
+    }
+    return greetings;
+}
+
+function renderGreetingModePanel() {
+    const listEl = $('#kobj-greeting-list');
+    if (listEl.length === 0) return;
+
+    const greetings = syncGreetingOrderState();
+    const byIdx = new Map(greetings.map(g => [g.index, g]));
+    listEl.empty();
+
+    if (greetings.length === 0) {
+        listEl.append('<div class="kobj-summary-empty">현재 캐릭터에 등록된 그리팅이 없습니다.</div>');
+        return;
+    }
+
+    const esc = (s) => String(s || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+
+    for (const stateItem of greetingOrderState) {
+        const g = byIdx.get(stateItem.greetingIndex);
+        if (!g) continue;
+        const preview = makeShortGreetingPreview(g.text, 70);
+        const itemEl = $(`
+            <div class="kobj-greeting-item" data-greeting-index="${g.index}">
+                <div class="kobj-greeting-row-head">
+                    <i class="fa-solid fa-grip-vertical kobj-greeting-drag" title="드래그하여 순서 변경"></i>
+                    <input type="checkbox" class="kobj-greeting-chk" ${stateItem.checked ? 'checked' : ''} title="연결 대상 선택" />
+                    <span class="kobj-greeting-badge">${esc(g.label)}</span>
+                    <button type="button" class="kobj-greeting-preview" title="클릭하여 그리팅 본문 펼치기/접기">${esc(preview)}</button>
+                    <button type="button" class="kobj-greeting-send-btn" title="이 그리팅 전문을 채팅창에 캐릭터 아웃풋으로 즉시 출력">지금 출력</button>
+                </div>
+                <div class="kobj-greeting-detail" style="${stateItem.expanded ? '' : 'display: none;'}">${esc(g.text)}</div>
+            </div>
+        `);
+
+        itemEl.find('.kobj-greeting-chk').on('change', function () {
+            stateItem.checked = $(this).prop('checked');
+        });
+        itemEl.find('.kobj-greeting-preview').on('click', () => {
+            stateItem.expanded = !stateItem.expanded;
+            const detailEl = itemEl.find('.kobj-greeting-detail');
+            detailEl.toggle(stateItem.expanded);
+            if (stateItem.expanded && isTranslatedView) {
+                translateTextToKorean(g.text).then((res) => {
+                    if (res.ok && res.text && stateItem.expanded) {
+                        detailEl.text(res.text);
+                    }
+                });
+            } else if (stateItem.expanded) {
+                detailEl.text(g.text);
+            }
+        });
+        itemEl.find('.kobj-greeting-send-btn').on('click', async () => {
+            const ok = await Popup.show.confirm(
+                `[${g.label}] 그리팅 전문을 현재 채팅창에 캐릭터 아웃풋으로 바로 출력할까요?`,
+                null
+            );
+            if (!ok) return;
+            const sent = await outputGreetingToChat(g.index, g.text);
+            if (sent && currentTask && currentTask.taskType === 'greeting_milestone' && currentTask.greetingIndex === g.index && !currentTask.completed) {
+                currentTask.completeTask();
+            }
+        });
+
+        if (isTranslatedView) {
+            translateTextToKorean(preview).then((res) => {
+                if (res.ok && res.text && isTranslatedView) {
+                    itemEl.find('.kobj-greeting-preview').text(res.text);
+                }
+            });
+        }
+
+        listEl.append(itemEl);
+    }
+
+    // 기존 시나리오 목록과 동일한 jQuery UI Sortable 드래그 순서 변경 연결
+    if (typeof listEl.sortable === 'function') {
+        try { listEl.sortable('destroy'); } catch { /* ignore */ }
+        listEl.sortable({
+            handle: '.kobj-greeting-drag',
+            axis: 'y',
+            update: () => {
+                const newOrder = [];
+                listEl.children('.kobj-greeting-item').each(function () {
+                    const idx = parseInt(String($(this).attr('data-greeting-index')), 10);
+                    const found = greetingOrderState.find(s => s.greetingIndex === idx);
+                    if (found) newOrder.push(found);
+                });
+                if (newOrder.length === greetingOrderState.length) {
+                    greetingOrderState = newOrder;
+                }
+            },
+        });
+    }
+}
+
+async function generateGreetingBridgeTasks(mode = 'new') {
+    if (isGeneratingGreetingBridge || isGeneratingTasks) {
+        toastr.info('이미 시나리오를 생성하고 있습니다.');
+        return;
+    }
+
+    const greetings = syncGreetingOrderState();
+    const byIdx = new Map(greetings.map(g => [g.index, g]));
+    const selected = greetingOrderState
+        .filter(s => s.checked && byIdx.has(s.greetingIndex))
+        .map(s => byIdx.get(s.greetingIndex));
+
+    if (selected.length === 0) {
+        toastr.warning('연결할 그리팅을 1개 이상 선택해 주세요.');
+        return;
+    }
+
+    if (mode === 'new' && currentObjective && Array.isArray(currentObjective.children) && currentObjective.children.length > 0) {
+        const confirmed = await Popup.show.confirm(
+            `현재 ${currentObjective.children.length}개의 시나리오가 있습니다. 기존 목록을 지우고 선택한 그리팅 순서대로 새로 생성할까요?`,
+            null
+        );
+        if (!confirmed) return;
+    }
+
+    isGeneratingGreetingBridge = true;
+    const newBtn = $('#kobj-greeting-gen-new');
+    const addBtn = $('#kobj-greeting-gen-add');
+    const origNew = newBtn.text();
+    const origAdd = addBtn.text();
+    newBtn.prop('disabled', true);
+    addBtn.prop('disabled', true);
+    (mode === 'new' ? newBtn : addBtn).text('생성 중...');
+
+    try {
+        const customCountRaw = parseInt(String($('#kobj-greeting-bridge-count').val() || ''), 10);
+        const densityPrompt = (!isNaN(customCountRaw) && customCountRaw >= 1 && customCountRaw <= 15)
+            ? `Target Bridge Density: Generate approximately ${customCountRaw} concrete connecting beats between each milestone pair (or before the target milestone if continuing from the current story).`
+            : (KOBJ_GREETING_DENSITY_PROMPTS[greetingDensityMode] || KOBJ_GREETING_DENSITY_PROMPTS.medium);
+
+        const hintText = String($('#kobj-greeting-hint').val() || '').trim();
+        const hintBlock = hintText
+            ? `\n\n[User's Connecting Story Note]\nIncorporate this requested flow naturally between milestones: ${hintText}`
+            : '';
+
+        const milestonesBlock = selected
+            .map((g, idx) => `[GREETING_${idx + 1}] (${g.label}):\n${g.text}`)
+            .join('\n\n');
+
+        const modeInstruction = mode === 'add'
+            ? `\n\n[Mode: Continue From Current Story]\nBridge naturally from the current ongoing conversation/story toward these target greeting milestones in order. Place connecting beats BEFORE [GREETING_1] as well so the story smoothly arrives at it.`
+            : (selected.length === 1
+                ? `\n\n[Mode: Bridge To Target Greeting]\nBridge naturally from the current starting state toward [GREETING_1], placing connecting beats before [GREETING_1].`
+                : `\n\n[Mode: Chronological Greeting Chain]\nStart from [GREETING_1] and generate connecting beats between each consecutive milestone up to [GREETING_${selected.length}].`);
+
+        const baseTemplate = objectivePrompts.bridgeGreetings || defaultPrompts.bridgeGreetings;
+        const prompt = substituteParamsPrompts(baseTemplate, false)
+            + `\n\n${densityPrompt}`
+            + buildGenRefPromptSuffix(false, null, false)
+            + modeInstruction
+            + hintBlock
+            + `\n\n[Selected Greeting Milestones]\n${milestonesBlock}`;
+
+        toastr.info('선택한 그리팅 사이를 연결하는 시나리오를 생성하고 있습니다...', '그리팅 연결');
+        const rawResponse = await callModelWithProfileOrDefault(prompt, 'gen');
+        const parsedItems = parseGreetingBridgeResponse(rawResponse, selected);
+
+        if (parsedItems.length === 0) {
+            console.warn('[SuperDuperObjective] generateGreetingBridgeTasks parse failed:', rawResponse);
+            toastr.warning('그리팅 연결 응답을 파싱하지 못해 기존 목록을 유지했습니다. 다시 시도해 주세요.');
+            return;
+        }
+
+        pushUndoSnapshot(mode === 'new' ? '그리팅 연결 새로 생성' : '그리팅 이어서 연결');
+
+        if (mode === 'new') {
+            currentObjective.children = [];
+        }
+
+        // 새로 생성 시 첫 이정표가 현재 채팅의 0번 기본 그리팅이면 시작점으로 자동 완료 처리
+        const ctx = getContext();
+        const firstChatMes = Array.isArray(ctx?.chat) && ctx.chat[0] && !ctx.chat[0].is_user ? String(ctx.chat[0].mes || '').trim() : '';
+
+        let firstIncompleteTask = null;
+        parsedItems.forEach((item, idx) => {
+            const isAlreadyStartedFirstGreeting =
+                mode === 'new' &&
+                idx === 0 &&
+                item.taskType === 'greeting_milestone' &&
+                item.greetingIndex === 0 &&
+                Boolean(firstChatMes);
+
+            const added = currentObjective.addTask(item.description, null, {
+                taskType: item.taskType,
+                greetingIndex: item.greetingIndex,
+                greetingText: item.greetingText,
+                completed: isAlreadyStartedFirstGreeting,
+            });
+            if (!isAlreadyStartedFirstGreeting && !firstIncompleteTask) {
+                firstIncompleteTask = added;
+            }
+        });
+
+        updateUiTaskList();
+        if (firstIncompleteTask) {
+            setCurrentTask(firstIncompleteTask.id);
+        } else {
+            setCurrentTask();
+        }
+        saveState();
+        toastr.success(`${parsedItems.length}개의 그리팅 연결 시나리오를 생성했습니다!`);
+    } catch (err) {
+        console.error('[SuperDuperObjective] generateGreetingBridgeTasks error:', err);
+        toastr.error(`그리팅 연결 생성 실패: ${err?.message || err}`);
+    } finally {
+        isGeneratingGreetingBridge = false;
+        newBtn.prop('disabled', false).text(origNew);
+        addBtn.prop('disabled', false).text(origAdd);
+    }
+}
 
 function addManualTaskCheckUi() {
     const getWandContainer = () => $(document.getElementById('objective_wand_container') ?? document.getElementById('extensionsMenu'));
@@ -4339,7 +4957,10 @@ function toggleQuickPopover(e) {
                     <span>시나리오 창 열기</span>
                 </button>
                 <div id="kobj-quick-current" class="kobj-quick-current" style="display: none;">
-                    <div class="kobj-quick-current-label">현재 진행 스토리</div>
+                    <div class="kobj-quick-head-row">
+                        <div class="kobj-quick-current-label">현재 진행 스토리</div>
+                        <span id="kobj-quick-mode-badge" class="kobj-quick-mode-badge">일반</span>
+                    </div>
                     <div id="kobj-quick-current-text" class="kobj-quick-current-text"></div>
                 </div>
                 <div class="kobj-quick-actions">
@@ -4385,7 +5006,18 @@ function toggleQuickPopover(e) {
         .toggleClass('is-paused', isPaused)
         .text(isPaused ? '▶ 주입 재개 (현재 멈춤)' : '⏸ 주입 멈춤');
 
-    // 현재 진행 스토리 구글 번역 표시 업데이트
+    // 현재 진행 스토리 및 모드 배지 업데이트
+    const isGreetingMode = currentPanelMode === 'greeting';
+    const isMilestoneCur = currentTask && currentTask.taskType === 'greeting_milestone';
+    const modeBadge = $('#kobj-quick-mode-badge');
+    if (modeBadge.length) {
+        if (isMilestoneCur) {
+            modeBadge.addClass('is-greeting').text(`그리팅 #${(currentTask.greetingIndex ?? 0) + 1}`);
+        } else {
+            modeBadge.toggleClass('is-greeting', isGreetingMode).text(isGreetingMode ? '그리팅 모드' : '일반 모드');
+        }
+    }
+
     const curDesc = currentTask && currentTask.description ? currentTask.description.trim() : '';
     const curBox = $('#kobj-quick-current');
     const curTextEl = $('#kobj-quick-current-text');
@@ -4596,6 +5228,7 @@ function toggleSettingsView(forceSettings = null) {
 
     const showSettings = forceSettings !== null ? forceSettings : !settingsView.is(':visible');
     popup.toggleClass('is-main-wide', !showSettings);
+    $('#kobj-mode-switch').toggle(!showSettings);
     applySavedPcPopupSize();
     if (showSettings) {
         populateConnectionProfiles();
@@ -5643,6 +6276,31 @@ jQuery(async () => {
     $(document).on('click', '#kobj-suggest-outlines', () => suggestOutlines());
     $(document).on('click', '#kobj-saved-outlines', openSavedOutlinesModal);
     $(document).on('click', '#kobj-undo-tasks', undoLastTaskChange);
+    $(document).on('click', '#kobj-mode-btn-normal, #kobj-mode-btn-greeting', function () {
+        const nextMode = String($(this).attr('data-mode') || 'normal');
+        if (nextMode !== currentPanelMode) {
+            currentPanelMode = nextMode;
+            applyPanelModeUi(true);
+        }
+    });
+    $(document).on('click', '#kobj-greeting-refresh', () => {
+        greetingOrderCharKey = '';
+        renderGreetingModePanel();
+    });
+    $(document).on('click', '#kobj-greeting-density-chips .kobj-chip', function () {
+        greetingDensityMode = String($(this).attr('data-density') || 'medium');
+        $('#kobj-greeting-density-chips .kobj-chip').removeClass('is-selected');
+        $(this).addClass('is-selected');
+        $('#kobj-greeting-bridge-count').val('');
+    });
+    $(document).on('input', '#kobj-greeting-bridge-count', function () {
+        const v = String($(this).val() || '').trim();
+        if (v) {
+            $('#kobj-greeting-density-chips .kobj-chip').removeClass('is-selected');
+        }
+    });
+    $(document).on('click', '#kobj-greeting-gen-new', () => generateGreetingBridgeTasks('new'));
+    $(document).on('click', '#kobj-greeting-gen-add', () => generateGreetingBridgeTasks('add'));
     $(document).on('click', '#kobj-jev-creds-toggle', function () {
         const panel = $('#kobj-jev-creds-panel');
         const isOpen = panel.is(':visible');
